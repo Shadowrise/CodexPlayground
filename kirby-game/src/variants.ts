@@ -3,7 +3,7 @@ import {rainbowCrown,rainbowSkin} from './rainbow-kirby';
 import {applyBandana} from './bandana-kirby';
 import {prepareCharacterDetail} from './character-detail';
 
-import {KIRBY_VARIANTS,isPigeonVariant,type KirbyVariant} from './variant-palette';
+import {KHLEBUSHEK,KIRBY_VARIANTS,isPigeonVariant,type KirbyVariant} from './variant-palette';
 export {NPC_COLORS,KIRBY_VARIANTS,isPigeonVariant,type KirbyVariant} from './variant-palette';
 
 export function remainingVariants(selected: KirbyVariant) {
@@ -22,6 +22,7 @@ export function styleVariant(element:HTMLElement,variant:KirbyVariant){
   element.classList.toggle('kurlyk-character',variant[0]==='Курлык');
   element.classList.toggle('metapidgie-character',variant[0]==='Мета Пиджи');
   element.classList.toggle('meta-knight-character',variant[0]==='Meta Knight');
+  element.classList.toggle('khlebushek-character',variant[0]===KHLEBUSHEK);
 }
 
 function matteSurface(source: MeshStandardMaterial) {

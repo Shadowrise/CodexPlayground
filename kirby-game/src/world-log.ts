@@ -22,6 +22,10 @@ export const META_KNIGHT_VICTORY_MESSAGE='Метакнайт с уважение
 export function metaKnightVictoryLog(playerName:string,boss?:import('./knight-boss').KnightBoss):LogEntry{return {id:crypto.randomUUID(),name:'',variant:-1,text:(boss==='metapidgie'?'Мета Пиджи с уважением смотрит на {0}.':META_KNIGHT_VICTORY_MESSAGE).replace('{0}',()=>playerName),chat:false};}
 export const PIDGIE_SCARE_MESSAGE='Дикий Пиджи окинул {0} голодным взглядом. Хлебушка не заметил, испугался и улетел на другую полянку.';
 export const PIDGIE_INTEREST_MESSAGE='Дикий Пиджи внимательно смотрит на {0}. Что-то его очень заинтересовало.';
+const pigeonChaseLines={start:'увидел вкусняшку. Самое время пообедать!',rest:'накушался, пора прикорнуть!',escape:'упустил обед. Кто приделал булочке ножки?!'};
+export function pigeonChaseLog(bird:WildPigeonId,action:keyof typeof pigeonChaseLines):LogEntry{
+ return {id:crypto.randomUUID(),name:'',variant:-1,text:wildPigeonName(bird)+' '+pigeonChaseLines[action],chat:false};
+}
 export function pidgieScareLog(playerName:string,bird:WildPigeonId='pidgie'):LogEntry{return {id:crypto.randomUUID(),name:'',variant:-1,text:PIDGIE_SCARE_MESSAGE.replace('Пиджи',wildPigeonName(bird)).replace('{0}',()=>playerName),chat:false};}
 export function pidgieInterestLog(playerName:string,bird:WildPigeonId='pidgie'):LogEntry{return {id:crypto.randomUUID(),name:'',variant:-1,text:PIDGIE_INTEREST_MESSAGE.replace('Пиджи',wildPigeonName(bird)).replace('{0}',()=>playerName),chat:false};}
 export const PIDGIE_FRIEND_MESSAGE='{0} угостил дикого Пиджи хлебушком, теперь Пиджи его лучший друг.';

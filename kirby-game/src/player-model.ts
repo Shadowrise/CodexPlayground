@@ -4,12 +4,18 @@ import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {cloneVariant,isPigeonVariant, type KirbyVariant} from './variants';
 import {clonePigeon} from './pigeon-appearance';
 import {wildPigeonId,type WildPigeonId} from './wild-pigeons';
+import {KHLEBUSHEK} from './variant-palette';
+import {cloneKhlebushek} from './khlebushek';
 export type PigeonModels=Partial<Record<WildPigeonId|'metapidgie',GLTF>>;
 
-export type PlayerModel = {model: Object3D; clips: AnimationClip[]; character: 'kirby' | 'pigeon' | 'meta-knight'};
+export type PlayerModel = {model: Object3D; clips: AnimationClip[]; character: 'kirby' | 'pigeon' | 'meta-knight' | 'khlebushek'};
 
 /** Native characters keep their original rig, geometry and authored materials. */
-export function createPlayerModel(kirby: GLTF, variant: KirbyVariant, pigeon?: GLTF, npc = false, metaKnight?: GLTF,snowball?:GLTF,plumages:PigeonModels={}): PlayerModel {
+export function createPlayerModel(kirby: GLTF, variant: KirbyVariant, pigeon?: GLTF, npc = false, metaKnight?: GLTF,snowball?:GLTF,plumages:PigeonModels={},khlebushek?:GLTF): PlayerModel {
+  if(variant[0]===KHLEBUSHEK){
+    if(!khlebushek)throw new Error('Модель Хлебушек ещё не загрузилась');
+    return {model:cloneKhlebushek(khlebushek),clips:khlebushek.animations,character:'khlebushek'};
+  }
   const knight=variant[0]==='Meta Knight';
   if (!isPigeonVariant(variant[0])&&!knight) {
     return {model: cloneVariant(kirby.scene, variant, npc), clips: kirby.animations, character: 'kirby'};

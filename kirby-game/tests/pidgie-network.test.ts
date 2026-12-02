@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 import {BUILD,validWorld,type WorldState} from '../src/network-protocol';
 import {PIDGIE_CLIPS,PIDGIE_PHASES,validPidgieState} from '../src/pidgie-state';
+import {KIRBY_VARIANTS,KHLEBUSHEK} from '../src/variant-palette';
 import {pidgieFixture} from './pidgie-fixture';
 
 function worldFixture():WorldState {
@@ -19,7 +20,7 @@ test('Pidgie optional checkpoint preserves the fourteen existing NPCs and legacy
  const next={...legacy,pidgie:pidgieFixture()};assert(validWorld(next));assert.equal(next.npcs.length,14);
  assert(!validWorld({...next,npcs:[...next.npcs,next.npcs[0]]}));
  assert(!validWorld({...next,pidgie:null}));assert(!validWorld({...next,pidgie:{}}));
- for(const phase of PIDGIE_PHASES)assert(validWorld({...next,pidgie:{...next.pidgie,phase,...(['follow','greet'].includes(phase)?{followId:'guest',followSpeed:6.5}:{}),...(['joy','toBread','feast'].includes(phase)?{friend:{by:'guest',at:1,bird:[0,0,0],bread:[0,0,2]}}:{})}}),phase);
+ for(const phase of PIDGIE_PHASES)assert(validWorld({...next,pidgie:{...next.pidgie,phase,...(phase==='chase'?{hunt:{player:'guest',mode:'run',index:-1,stuck:0,joyIn:2}}:{}),...(['follow','greet'].includes(phase)?{followId:'guest',followSpeed:6.5}:{}),...(['joy','toBread','feast'].includes(phase)?{friend:{by:'guest',at:1,bird:[0,0,0],bread:[0,0,2]}}:{}),...(phase==='chase'?{hunt:{player:'guest',mode:'run',index:-1,stuck:0,joyIn:3}}:{})}}),phase);
  for(const clip of PIDGIE_CLIPS)assert(validWorld({...next,pidgie:{...next.pidgie,clip}}),clip);
  assert(!validWorld({...next,pidgie:{...next.pidgie,extra:'x'.repeat(12500)}}),'NPC additions share the attachment size limit');
 });
@@ -136,5 +137,39 @@ test('Worker keeps host-owned Pidgie pecking through late join, host transfer an
   assert.deepEqual(afterWake.messages.filter(m=>m.type==='frame').at(-1).world.pidgie,following.pidgie);
   room=new GameRoom(ctx,{});await Promise.resolve();await Promise.resolve();assert.deepEqual(room.room.world.pidgie,following.pidgie,'the followed player and ground speed survive Worker hibernation');
   assert.equal(interests().length,1,'state updates and waking the room never repeat the interest message');
+
+  const variant=KIRBY_VARIANTS.findIndex(v=>v[0]===KHLEBUSHEK),bready=await join('Bready',variant),playerId=bready.data.id;
+  room.webSocketMessage(bready,JSON.stringify({type:'frame',actor:{...world.npcs[0],name:'Bready',variant,state:'Push'},events:[]}));
+  const hunting=(id:number,taken:number)=>({...pidgieFixture(),phase:'chase',p:[0,0,2],clip:'Run',burstSerial:id,hunt:{player:playerId,mode:'forage',joyIn:2,index:-1,stuck:0},crumbs:{id,age:1,origin:[0,0,1],points:[[0,1],[1,1],[2,1],[3,1],[4,1]],taken,eaten:0}});
+  const chase={...world,pidgie:hunting(1,3),ryzhik:hunting(1,1)};assert(validWorld(chase));send(guest,chase);
+  const event=(bird:string,action:string,extra={})=>({type:'wild-chase',playerId,bird,action,...extra});
+  const notice=event('pidgie','start',{notice:crypto.randomUUID()}),hit=event('pidgie','hit',{burst:1,dx:1,dz:0});
+  frame(bready,[hit]);assert.equal(bready.messages.filter(m=>m.type==='bread-hit').length,0,'only the current host can resolve bird contact');
+  frame(guest,[notice,notice,hit,hit,event('ryzhik','hit',{burst:1,dx:0,dz:1})]);
+  assert.equal(bready.messages.filter(m=>m.type==='bread-hit').length,1,'two birds cannot roll the same player simultaneously');
+  assert.equal(room.room.log.filter((e:any)=>e.text==='Пиджи увидел вкусняшку. Самое время пообедать!').length,1);
+  frame(bready,[{type:'hit'}]);assert.equal(guest.messages.filter(m=>m.type==='wild-pigeon-push').at(-1)?.bird,'pidgie');
+  bready.data.lastBreadHit-=1500;frame(guest,[event('ryzhik','hit',{burst:1,dx:0,dz:1})]);
+  const first=event('pidgie','pickup',{burst:1,index:0}),second=event('pidgie','pickup',{burst:1,index:1}),third=event('ryzhik','pickup',{burst:1,index:0});
+  frame(guest,[first,first,second,event('pidgie','pickup',{burst:1,index:4})]);assert.equal(bready.data.crumbs,2);
+  room=new GameRoom(ctx,{});await Promise.resolve();await Promise.resolve();
+  frame(guest,[second,third,third]);
+  assert.deepEqual(bready.messages.filter(m=>m.type==='crumb-pickup').map(m=>m.boost),[false,false,true]);
+  assert.equal(bready.data.actor.star,30);assert(!bready.data.actor.achievements.includes('star'));
+  const sleeping={...chase,ryzhik:{...chase.ryzhik,hunt:{...chase.ryzhik.hunt,mode:'nap'},clip:'Sitting',crumbs:undefined}};
+  send(guest,sleeping);const nap=event('ryzhik','rest',{notice:crypto.randomUUID()});frame(guest,[nap,nap]);
+  assert.equal(room.room.log.filter((e:any)=>e.text==='Рыжик накушался, пора прикорнуть!').length,1);
+  const escaped=event('pidgie','escape',{notice:crypto.randomUUID()}),losses=()=>bready.messages.filter(m=>m.type==='log'&&m.entry.text.includes('упустил обед'));
+  frame(guest,[escaped]);assert.equal(losses().length,0,'a grounded bird is still pursuing lunch');
+  const departed={...sleeping,pidgie:{...sleeping.pidgie,phase:'takeoff',clip:'Jump',hunt:undefined},ryzhik:{...sleeping.ryzhik,phase:'takeoff',clip:'Jump',hunt:undefined}};
+  assert(validWorld(departed));send(guest,departed);
+  frame(bready,[escaped]);frame(guest,[{...escaped,playerId:late.data.id},{...escaped,bird:'ryzhik'}]);
+  assert.equal(losses().length,0,'only the host can report the pursued player escaping, and leaving a nap is silent');
+  await room.webSocketClose(guest);assert.equal(room.room.host,late.data.id);
+  room=new GameRoom(ctx,{});await Promise.resolve();await Promise.resolve();
+  send(late,departed);frame(late,[escaped,escaped,{...escaped,notice:crypto.randomUUID()}]);
+  assert.equal(losses().length,1,'handoff preserves the chase target and a flight gets just one punchline');
+  send(late,chase);send(late,departed);frame(late,[{...escaped,notice:crypto.randomUUID()}]);
+  assert.equal(losses().length,2,'a fresh chase by the same bird may end in another escape');
  }finally{globals.WebSocketPair=oldPair;globals.WebSocketRequestResponsePair=oldResponse;}
 });

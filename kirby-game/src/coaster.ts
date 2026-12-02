@@ -204,7 +204,7 @@ export class Coaster {
     player.update(0,{forward:false,left:false,right:false});
     player.setActivity('Cart');
     this.rider=player;this.ridden=cart;this.riderParent=player.actor.parent!;
-    cart.wait=1.2;cart.speed=0;cart.group.scale.setScalar(1);fitRider(player,.9);return true;
+    cart.wait=1.2;cart.speed=0;cart.group.scale.setScalar(1);fitRider(player,player.isKhlebushek?.72:.9);return true;
   }
   disembark() {
     if(!this.rider || !this.ridden)return;
@@ -261,8 +261,9 @@ export class Coaster {
         this.rideMotion.slope=this.curve.getTangentAt(cart.distance/this.length).y;
         this.rideMotion.turn=this.curve.getTangentAt(cart.distance/this.length).angleTo(this.curve.getTangentAt(((cart.distance+3)%this.length)/this.length))/3;
         this.rideMotion.inverted=new T.Vector3(0,1,0).applyQuaternion(pose.q).y<0;
-        const player=this.rider;fitRider(player,.9);
-        player.actor.position.copy(new T.Vector3(0,1.3,player.isMetaKnight?-.55:0).multiplyScalar(cart.group.scale.x).applyQuaternion(pose.q).add(pose.p));
+        const player=this.rider;fitRider(player,player.isKhlebushek?.72:.9);
+        const seat=player.isKhlebushek?1.295-.155*Math.min(.72,player.actor.scale.x):1.3;
+        player.actor.position.copy(new T.Vector3(0,seat,player.isMetaKnight?-.55:player.isKhlebushek?-.13:0).multiplyScalar(cart.group.scale.x).applyQuaternion(pose.q).add(pose.p));
         player.actor.quaternion.copy(pose.q);player.yaw=Math.atan2(this.curve.getTangentAt(cart.distance/this.length).x,this.curve.getTangentAt(cart.distance/this.length).z);
         player.mixer.update(dt);
       }

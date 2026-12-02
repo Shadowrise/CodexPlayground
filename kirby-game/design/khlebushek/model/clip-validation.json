@@ -1,0 +1,308 @@
+{
+  "Idle": {
+    "samples": 145,
+    "loopVertexError": 0.0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -0.00028229691088199615
+  },
+  "Walk": {
+    "samples": 73,
+    "loopVertexError": 0.0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -5.960464477539063e-08
+  },
+  "Run": {
+    "samples": 49,
+    "loopVertexError": 0.0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -3.725290298461914e-08
+  },
+  "WalkBackward": {
+    "samples": 85,
+    "loopVertexError": 0.0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -3.725290298461914e-08
+  },
+  "RotateLeft": {
+    "samples": 49,
+    "loopVertexError": 2.4027400458748785e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -2.9802322387695312e-08
+  },
+  "RotateRight": {
+    "samples": 49,
+    "loopVertexError": 2.4027400458748785e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -2.9802322387695312e-08
+  },
+  "Jump": {
+    "samples": 43,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -2.9234797693789005e-08
+  },
+  "Fly": {
+    "samples": 61,
+    "loopVertexError": 3.769728732309794e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  },
+  "Swim": {
+    "samples": 93,
+    "loopVertexError": 4.915124923727108e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  },
+  "Dash": {
+    "samples": 43,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -0.04183347523212433
+  },
+  "Push": {
+    "samples": 39,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -4.4630724005401134e-08
+  },
+  "Roll": {
+    "samples": 59,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -0.0003638267517089844
+  },
+  "Hello": {
+    "samples": 163,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "Joy": {
+    "samples": 145,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "Fear": {
+    "samples": 145,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "Anger": {
+    "samples": 145,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "Sad": {
+    "samples": 145,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -4.013418219983578e-08
+  },
+  "Sitting": {
+    "samples": 193,
+    "loopVertexError": 1.884864366154897e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  },
+  "Sleep": {
+    "samples": 247,
+    "loopVertexError": 4.805480091749757e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  },
+  "Wake": {
+    "samples": 121,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -7.450580596923828e-08
+  },
+  "Climb": {
+    "samples": 79,
+    "loopVertexError": 4.826228243321671e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  },
+  "Lookout": {
+    "samples": 223,
+    "loopVertexError": 5.057621821307283e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "Swing": {
+    "samples": 169,
+    "loopVertexError": 3.7814907850174666e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  },
+  "LeafDive": {
+    "samples": 163,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -0.03775406628847122
+  },
+  "Cart": {
+    "samples": 145,
+    "loopVertexError": 2.7314279645418166e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  },
+  "Boat": {
+    "samples": 193,
+    "loopVertexError": 2.682209014892578e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -0.15698668360710144
+  },
+  "Balloon": {
+    "samples": 193,
+    "loopVertexError": 4.2981520598697533e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "FireflyRide": {
+    "samples": 145,
+    "loopVertexError": 2.9200193199910854e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  },
+  "Trampoline": {
+    "samples": 73,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "Eat": {
+    "samples": 91,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "Attack": {
+    "samples": 55,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -1.4901161193847656e-08
+  },
+  "Death": {
+    "samples": 87,
+    "loopVertexError": 0,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -0.002829432487487793
+  },
+  "CarryBread": {
+    "samples": 73,
+    "loopVertexError": 4.807789863616728e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": -5.960464477539063e-08
+  },
+  "DuelDazed": {
+    "samples": 145,
+    "loopVertexError": 1.3328003749250113e-07,
+    "armScarfFrames": [],
+    "feetTouched": [],
+    "unattachedLimbs": [],
+    "mouthOcclusionFrames": [],
+    "belowFloor": 0
+  }
+}

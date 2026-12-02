@@ -10,6 +10,16 @@ export class FireflySeat {
  sync(carrier:Object3D,seat:Object3D|undefined,rider:CharacterController,remote=false){
   if(!seat)return false;
   let body=this.bodies.get(rider);
+  if(!body&&rider.isKhlebushek){
+   const mesh=rider.actor.getObjectByProperty('isSkinnedMesh',true);
+   if(mesh instanceof SkinnedMesh){
+    const index=mesh.skeleton.bones.findIndex(bone=>bone.name==='Body_motion');
+    if(index>=0){
+     const center=new Vector3(0,.40,-.05).applyMatrix4(mesh.bindMatrix).applyMatrix4(mesh.skeleton.boneInverses[index]);
+     body={node:mesh.skeleton.bones[index],center};this.bodies.set(rider,body);
+    }
+   }
+  }
   if(!body){
    const mesh=rider.isPigeon?rider.actor.getObjectByName('Continuous_pigeon_body')??rider.actor.getObjectByName('Continuous pigeon body'):rider.actor.getObjectByName('Body_motion')?.children.find((node):node is Mesh=>node instanceof Mesh&&(/^Body_motion_surface|^Body_/.test(node.name)));
    if(!(mesh instanceof Mesh))return false;

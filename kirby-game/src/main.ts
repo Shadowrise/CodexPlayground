@@ -54,16 +54,18 @@ import {StarfallView} from './starfall-view';
 import {allTasks,createStarfall,collectStar,finishStarfall,RESULTS_MS} from './starfall';
 import {NpcSnapshots} from './npc-snapshots';
 import {PidgieNpc,type PidgiePlayer} from './pidgie-npc';
+import {PigeonCrumbView} from './pigeon-crumb-view';
+import {pigeonShelter} from './pigeon-shelter';
 import {PigeonFlock} from './pigeon-flock';
 import {preparePigeonPalette} from './pigeon-crowd';
 import type {PidgieState} from './pidgie-state';
-import {WILD_PIGEONS,isWildPigeonId,pigeonFriendAchievement,wildPigeonName,wildPigeonObjectName,type WildPigeonId} from './wild-pigeons';
-import {isPigeonVariant} from './variant-palette';
+import {WILD_PIGEONS,isWildPigeonId,pigeonFriendAchievement,wildPigeonName,wildPigeonObjectName,wildPigeonPushTarget,type WildPigeonId} from './wild-pigeons';
+import {KHLEBUSHEK,isPigeonVariant} from './variant-palette';
 import {MeadowIndex} from './meadow-index';
 import {sceneryClearance} from './landmarks';
 import {flatGround} from './pond-layout';
 import {MeadowChat} from './chat';
-import {emoteMessage,pidgieScareLog,pidgieInterestLog,pidgieFriendLog,metaKnightVictoryLog,metaKnightSealLogs,type LogEntry} from './world-log';
+import {emoteMessage,pidgieScareLog,pidgieInterestLog,pidgieFriendLog,pigeonChaseLog,metaKnightVictoryLog,metaKnightSealLogs,type LogEntry} from './world-log';
 import {updateVisibility,ACTOR_DISTANCE,FRUIT_DISTANCE} from './visibility';
 import { createHostBadge } from './host-badge';
 import { NetworkSession } from './network';
@@ -119,6 +121,8 @@ import {prepareStartupGraphics} from './startup-graphics';
 import { createNpcs, type KirbyNpc } from './npcs';
 import { KIRBY_VARIANTS, styleVariant, type KirbyVariant } from './variants';
 import {createPlayerModel} from './player-model';
+import {prepareCharacterDetail} from './character-detail';
+import {advanceKhlebushekCarry,cloneKhlebushek,khlebushekCarry} from './khlebushek';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import './style.css';
 import './touch-controls.css';
@@ -203,7 +207,7 @@ let selected: KirbyVariant = KIRBY_VARIANTS[0];
 let loadedModel: GLTF | undefined;
 let loadedPigeon: GLTF | undefined;
 let loadedSnowball: GLTF | undefined;
-let loadedPlumages:Record<WildPigeonId|'metapidgie',GLTF>;let loadedBread:import('three').Object3D|undefined;
+let loadedPlumages:Record<WildPigeonId|'metapidgie',GLTF>;let loadedBread:import('three').Object3D|undefined;let loadedKhlebushek:GLTF;
 let loadedMetaKnight: GLTF | undefined;
 let loadedFirefly: GLTF | undefined;
 let startupComplete=false;
@@ -772,7 +776,7 @@ const cosmicArena:MetaKnightArenaTravel=new MetaKnightArenaTravel(renderer,scene
  if(!loadedModel||!loadedMetaKnight)return;
  const model=createPlayerModel(loadedModel,KIRBY_VARIANTS.find(v=>v[0]===(boss==='metapidgie'?'Мета Пиджи':'Meta Knight'))!,loadedPigeon,false,loadedMetaKnight,loadedSnowball,loadedPlumages);
  return new CharacterController(model.model,model.clips);
-},{boss:selectedPortalBoss,online:()=>!!network,state:()=>network?.room.knightBattle,id:()=>network?.id??'solo',now:()=>network?.serverNow??Date.now(),actors:()=>[],sides:()=>network?.room.knightSides,chooseSide:side=>network?.event({type:'knight',action:'side',side}),ability:ability=>network?.event({type:'knight',action:'ability',ability}),pushCue:()=>sounds.playBoing(.7),makeOpponent:variant=>{if(!loadedModel)return;const model=createPlayerModel(loadedModel,KIRBY_VARIANTS[variant],loadedPigeon,false,loadedMetaKnight,loadedSnowball,loadedPlumages);return new CharacterController(model.model,model.clips);},profiles:()=>[{id:network?.id??'solo',name:nameInput.value,variant:KIRBY_VARIANTS.indexOf(selected),location:cosmicArena.active?'meta-knight-arena':undefined,p:character?[character.actor.position.x-META_KNIGHT_ARENA.x,character.actor.position.y,character.actor.position.z]:undefined},...Array.from(network?.actors??[],([id,a])=>({id,name:a.name,variant:a.variant,location:a.location,p:[a.p[0]-META_KNIGHT_ARENA.x,a.p[1],a.p[2]]}))],send:action=>network?.event({type:'knight',action}),win:()=>completeKnightVictory(true),battleStats:battle=>soloHistory?.battle(battle),cue:(kind,rate)=>sounds.playKnight(kind,rate),stopCosmic:()=>sounds.stopKnightCosmic(),chargeAudio:level=>sounds.updateKnightGravityCharge(level),prepareCosmic:()=>sounds.prepareKnightCosmic(),bread:()=>loadedBread,firefly:()=>loadedFirefly,music:active=>music.setEvent(active)});
+},{boss:selectedPortalBoss,online:()=>!!network,state:()=>network?.room.knightBattle,id:()=>network?.id??'solo',now:()=>network?.serverNow??Date.now(),actors:()=>[],sides:()=>network?.room.knightSides,chooseSide:side=>network?.event({type:'knight',action:'side',side}),ability:ability=>network?.event({type:'knight',action:'ability',ability}),pushCue:()=>sounds.playBoing(.7),makeOpponent:variant=>{if(!loadedModel)return;const model=createPlayerModel(loadedModel,KIRBY_VARIANTS[variant],loadedPigeon,false,loadedMetaKnight,loadedSnowball,loadedPlumages,loadedKhlebushek);return new CharacterController(model.model,model.clips);},profiles:()=>[{id:network?.id??'solo',name:nameInput.value,variant:KIRBY_VARIANTS.indexOf(selected),location:cosmicArena.active?'meta-knight-arena':undefined,p:character?[character.actor.position.x-META_KNIGHT_ARENA.x,character.actor.position.y,character.actor.position.z]:undefined},...Array.from(network?.actors??[],([id,a])=>({id,name:a.name,variant:a.variant,location:a.location,p:[a.p[0]-META_KNIGHT_ARENA.x,a.p[1],a.p[2]]}))],send:action=>network?.event({type:'knight',action}),win:()=>completeKnightVictory(true),battleStats:battle=>soloHistory?.battle(battle),cue:(kind,rate)=>sounds.playKnight(kind,rate),stopCosmic:()=>sounds.stopKnightCosmic(),chargeAudio:level=>sounds.updateKnightGravityCharge(level),prepareCosmic:()=>sounds.prepareKnightCosmic(),bread:()=>loadedBread,firefly:()=>loadedFirefly,music:active=>music.setEvent(active)});
 function completeKnightVictory(local=false){
  if(!character)return;
  const boss=cosmicArena.battle?.boss??'meta-knight';
@@ -862,13 +866,74 @@ let pidgieReady=false;
 type WildBird={npc:PidgieNpc;ready:boolean;fearSeen:number;joySeen:boolean;helloSeen:boolean};
 const wildBirds=new Map<WildPigeonId,WildBird>();
 let pigeonFlock:PigeonFlock|undefined;
+const pigeonCrumbs=new PigeonCrumbView();
+scene.add(pigeonCrumbs.group);worldMatrices.skipHidden(pigeonCrumbs.group);
+const pigeonRollLocks=new Map<string,number>();
+const nearbyPigeonPlayers:PidgiePlayer[]=[];
+
+function playerInPigeonShelter(c:CharacterController){
+ const riding=home.active||treehouse.active||boats.riding||coaster.riding||balloons.riding||!!fireflies?.riding||benches.active||trampoline.active||skyTrail.active||mountainLedges.active;
+ return c.swimming||pigeonShelter(c.state,c.surfaceY,riding,cosmicArena.active||cosmicArena.loading);
+}
+function pigeonPlayers(local?:CharacterController):PidgiePlayer[]{
+ let count=0;
+ const record=(id:string,c:CharacterController,isPigeon:boolean,isKhlebushek:boolean,sheltered:boolean,rolling:boolean,size:number)=>{
+  const p=nearbyPigeonPlayers[count]??={id,position:c.actor.position,hasBread:false};count++;
+  p.id=id;p.position=c.actor.position;p.size=size;p.hasBread=bread.holds(id);p.isPigeon=isPigeon;p.isKhlebushek=isKhlebushek;p.sheltered=sheltered;p.rolling=rolling||pigeonRollLocks.has(id);
+ };
+ if(local)record(network?.id??'solo',local,local.isPigeon,local.isKhlebushek,playerInPigeonShelter(local),local.roll.active,local.actor.scale.x);
+ if(network)for(const [id,a] of network.actors){
+  const c=remotePlayers?.players.get(id);if(!c||a.location)continue;
+  const name=KIRBY_VARIANTS[a.variant]?.[0];
+  let onRide=!!a.ride;
+  if(name===KHLEBUSHEK&&!onRide)for(const key in network.room.locks)if(network.room.locks[key]===id){onRide=true;break;}
+  record(id,c,isPigeonVariant(name),name===KHLEBUSHEK,pigeonShelter(a.state,a.progress?.ground??0,onRide),!!a.roll||a.state==='Roll',a.s);
+ }
+ nearbyPigeonPlayers.length=count;return nearbyPigeonPlayers;
+}
+function chaseNotice(bird:WildPigeonId,action:'start'|'rest'|'escape',playerId:string){
+ if(network){network.event({type:'wild-chase',action,bird,playerId});return;}
+ localLog.push(pigeonChaseLog(bird,action));if(localLog.length>10)localLog.shift();
+}
+function applyPigeonPeck(dx:number,dz:number){
+ if(!character?.isKhlebushek||playerInPigeonShelter(character)||!character.takePush(dx,dz))return false;
+ sounds.playBoing(.7);return true;
+}
+function pigeonPeck(bird:WildPigeonId,playerId:string,dx:number,dz:number,burst:number){
+ if(pigeonRollLocks.has(playerId))return false;
+ if(network)network.event({type:'wild-chase',action:'hit',bird,playerId,dx,dz,burst});
+ else if(!applyPigeonPeck(dx,dz))return false;
+ // Reserve the contact immediately: other birds tick before the next player frame arrives.
+ pigeonRollLocks.set(playerId,1.05);return true;
+}
+function playCrumbReward(boost:boolean){
+ if(!character?.isKhlebushek)return;
+ sounds.playCrumbPickup();
+ if(boost){character.activateStarPower();setText(combatMessage,'★ Скорость и прыжок ×2: 30 с');hitMessageRemaining=3;}
+}
+function collectPigeonCrumb(bird:WildPigeonId,playerId:string,burst:number,index:number){
+ if(network){network.event({type:'wild-chase',action:'pickup',bird,playerId,burst,index});return;}
+ if(!character)return;
+ character.collectedCrumbRemainder=(character.collectedCrumbRemainder+1)%3;
+ playCrumbReward(character.collectedCrumbRemainder===0);
+}
+function pushWildPigeon(c:CharacterController){
+ if(!c.isKhlebushek||playerInPigeonShelter(c))return false;
+ const birds=[];
+ for(const [id,b] of wildBirds)if(b.ready&&b.npc.chasePushable)birds.push({id,p:b.npc.actor.position.toArray(),s:b.npc.actor.scale.x});
+ const id=wildPigeonPushTarget(c.actor.position.toArray(),c.yaw,c.actor.scale.x,birds);
+ return !!id&&wildBirds.get(id)!.npc.pushChase('solo',Math.sin(c.yaw),Math.cos(c.yaw));
+}
 
 function tickWildPigeons(dt:number,people:THREE.Vector3[],players:PidgiePlayer[],withSound=false){
+ for(const [id,remaining] of pigeonRollLocks){if(remaining<=dt)pigeonRollLocks.delete(id);else pigeonRollLocks.set(id,remaining-dt);}
+ pigeonCrumbs.beginFrame();
  for(const [id,bird] of wildBirds){
   if(!bird.ready)continue;
   const npc=bird.npc;
   if(!network||network.host){const offering=breadOffering(bread.state,id);if(offering)npc.acceptBread(offering);npc.update(dt,people,constrainNpc,players);}
   else npc.updateRemote(dt,constrainNpc);
+  if(withSound)pigeonCrumbs.addBatch(id,npc.crumbBatch,dt);
   if(withSound&&character){
    const p=npc.actor.position,listener=character.actor.position;
    const play=(emote:'Fear'|'Joy'|'Hello')=>void sounds.playPigeonEmoteAt(emote,p.x-listener.x,p.z-listener.z,followCamera.azimuth);
@@ -878,6 +943,7 @@ function tickWildPigeons(dt:number,people:THREE.Vector3[],players:PidgiePlayer[]
   }
   bird.fearSeen=npc.fearCount;bird.joySeen=npc.state==='Joy';bird.helloSeen=npc.state==='Hello';
  }
+ pigeonCrumbs.endFrame();
  if(network&&pigeonFlock){
   pigeonFlock.update(dt,roundFinished()?[]:network.room.pigeonFlock??[],network.host,players,people,constrainNpc,network.serverNow);
  }
@@ -888,7 +954,8 @@ async function loadCharacter() {
   try {
     const files=preloadGameAssets(import.meta.env.BASE_URL).models,models:GLTF[]=[],loader=new GLTFLoader();
     for(const file of files){models.push(await loader.parseAsync(await file,new URL(import.meta.env.BASE_URL+'models/',location.href).href));await startupTask();}
-    const [gltf,bugModel,shibaModel,centipedeModel,pigeonModel,breadModel,metaKnightModel,snowballModel,ugolyokModel,ryzhikModel,kurlykModel,metapidgieModel]=models;
+    const [gltf,bugModel,shibaModel,centipedeModel,pigeonModel,breadModel,metaKnightModel,snowballModel,ugolyokModel,ryzhikModel,kurlykModel,metapidgieModel,khlebushekModel]=models;
+    loadedKhlebushek=khlebushekModel;prepareCharacterDetail(khlebushekModel.scene);
     metaKnightReflections=createMetaKnightReflections(renderer,metaKnightModel.scene);
     for(const seal of seals)metaKnightReflections.add(seal.model);
     metaKnightReflections.update(daylight(currentDayPhase()));
@@ -917,7 +984,10 @@ async function loadCharacter() {
 }
 void loadCharacter().then(async()=>{
   performance.mark('kirby-models-ready');
-  await prepareStartupGraphics(renderer,scene,camera);
+  const warm=cloneKhlebushek(loadedKhlebushek);
+  scene.add(warm);setupShadowMaterials(warm);
+  try{await prepareStartupGraphics(renderer,scene,camera);}
+  finally{warm.removeFromParent();characterShadows.refresh();}
   performance.mark('kirby-graphics-ready');
   startupComplete=true;resolveStartup();
 }).catch(error=>{startupFailed=true;rejectStartup(error);});
@@ -942,7 +1012,7 @@ async function enterGame(){
   npcs = createNpcs(template, animations, network?KIRBY_VARIANTS[0]:selected);
   coaster.addKirbyPassengers(template,animations,network?KIRBY_VARIANTS[0]:selected);
   boats.addPassengers(template,animations);
-  const playerModel=createPlayerModel(loadedModel,selected,loadedPigeon,false,loadedMetaKnight,loadedSnowball,loadedPlumages);
+  const playerModel=createPlayerModel(loadedModel,selected,loadedPigeon,false,loadedMetaKnight,loadedSnowball,loadedPlumages,loadedKhlebushek);
   if(playerModel.character==='meta-knight')metaKnightReflections?.add(playerModel.model);
   character = new CharacterController(playerModel.model, playerModel.clips);
   character.actor.name='Игрок';
@@ -965,7 +1035,11 @@ async function enterGame(){
   home.constrain(character.actor.position,character.actor.scale.x);constrainArena(character.actor.position,character.actor.scale.x);
   for(const npc of npcs){maze.constrain(npc.actor.position,npc.actor.scale.x);constrainNpcOutsideArena(npc.actor.position,npc.actor.scale.x);}
   for(const id of WILD_PIGEONS){
-   const npc=new PidgieNpc(loadedPlumages[id],{kind:id,safeGround:pidgieSafeGround,walkGround:pidgieSafeWalk,flightHeight:pidgieFlightHeight,onScare:person=>logPidgieReaction(person,'pidgie-scare',id),onInterest:person=>logPidgieReaction(person,'pidgie-interest',id),people:[character.actor.position,...npcs.map(n=>n.actor.position),...Array.from(network?.actors.values()??[],a=>new THREE.Vector3().fromArray(a.p)),...Array.from(wildBirds.values(),b=>b.npc.actor.position)]});
+   const npc=new PidgieNpc(loadedPlumages[id],{kind:id,safeGround:pidgieSafeGround,walkGround:pidgieSafeWalk,flightHeight:pidgieFlightHeight,onScare:person=>logPidgieReaction(person,'pidgie-scare',id),onInterest:person=>logPidgieReaction(person,'pidgie-interest',id),
+    onChaseStart:playerId=>chaseNotice(id,'start',playerId),onChaseFull:playerId=>chaseNotice(id,'rest',playerId),onChaseEscape:playerId=>chaseNotice(id,'escape',playerId),
+    playerInArena:playerId=>playerId===(network?.id??'solo')?cosmicArena.active||cosmicArena.loading:!!network?.actors.get(playerId)?.location,
+    onChaseHit:(playerId,dx,dz,burst)=>pigeonPeck(id,playerId,dx,dz,burst),onCrumbPickup:(playerId,burst,index)=>collectPigeonCrumb(id,playerId,burst,index),
+    people:[character.actor.position,...npcs.map(n=>n.actor.position),...Array.from(network?.actors.values()??[],a=>new THREE.Vector3().fromArray(a.p)),...Array.from(wildBirds.values(),b=>b.npc.actor.position)]});
    const checkpoint=network?.world?.[id]??savedBirds[id];if(checkpoint)npc.applyNetworkState(checkpoint,true);
    wildBirds.set(id,{npc,ready:!network||network.host||!!network.world?.[id],fearSeen:npc.fearCount,joySeen:npc.state==='Joy',helloSeen:npc.state==='Hello'});
   }
@@ -994,7 +1068,7 @@ async function enterGame(){
   styleVariant(document.querySelector<HTMLElement>('#player-avatar')!,selected);
   const nameLabel=document.querySelector<HTMLElement>('#player-name')!;nameLabel.textContent=nameInput.value;nameLabel.title=nameInput.value;
   if(network){
-    remotePlayers=new RemotePlayers(scene,loadedModel,loadedPigeon,loadedMetaKnight,model=>metaKnightReflections?.add(model),loadedSnowball,loadedPlumages);saveButton.hidden=saveMessage.hidden=true;leaveOnline.hidden=false;onlineRoster.hidden=true;
+    remotePlayers=new RemotePlayers(scene,loadedModel,loadedPigeon,loadedMetaKnight,model=>metaKnightReflections?.add(model),loadedSnowball,loadedPlumages,loadedKhlebushek);saveButton.hidden=saveMessage.hidden=true;leaveOnline.hidden=false;onlineRoster.hidden=true;
     knownFruits=new Set(network.room.fruits.flatMap((owner,i)=>owner?[i]:[]));fruits.restore(network.room.fruits.map(Boolean),network.room.fruits.filter(x=>x?.startsWith('npc:')).length);
     fruits.claim=(index,eater)=>network!.event({type:'fruit',index,...(eater===character?{}:{npc:npcs.indexOf(eater as KirbyNpc)})});
     network.onDisconnect=reason=>{tutorial.cancel();if(network?.room.festival&&network.serverNow>=network.room.festival.endsAt){leaveOnline.click();return;}playerHostBadge.hidden=true;keys.clear();stopDragging();playing=false;onlineRoster.textContent=t(reason);onlineRoster.hidden=false;audioPanel.hidden=false;controlsPanel.hidden=false;};
@@ -1004,6 +1078,8 @@ async function enterGame(){
     network.onNumberNote=digit=>{numberGarden.play(digit,performance.now()/1000);playNumberSound(digit);};
     network.onNumberComplete=()=>{if(character)awardFirst(character,'numbers');};
     network.onStar=()=>{if(character){sounds.playStarPickup();awardFirst(character,'star');character.starBlessed=true;character.activateStarPower();}};
+    network.onBreadHit=applyPigeonPeck;network.onCrumbPickup=playCrumbReward;
+    network.onWildPigeonPush=(id,playerId,dx,dz)=>{const bird=wildBirds.get(id);if(network?.host&&bird?.ready)bird.npc.pushChase(playerId,dx,dz);};
     network.onResize=size=>{if(character)character.resizeTo(size);};
     network.onCentipedeProgress=(points,completed)=>{if(!character)return;character.eventPoints=points;if(completed&&awardFirst(character,'centipede'))sounds.playTaskComplete();};
     network.onKnightVictory=()=>completeKnightVictory();
@@ -1049,6 +1125,7 @@ function returnToMenu(){
   if(character){character.setActivity('Idle');disposeActor(character);}character=undefined;
   for(const npc of npcs)disposeActor(npc);npcs=[];npcSwimming.reset();remotePlayers?.clear();remotePlayers=undefined;
   for(const bird of wildBirds.values())disposeActor(bird.npc);wildBirds.clear();pidgieNpc=undefined;pidgieReady=false;
+  pigeonRollLocks.clear();nearbyPigeonPlayers.length=0;pigeonCrumbs.beginFrame();pigeonCrumbs.endFrame();
   pigeonFlock?.dispose();pigeonFlock?.group.removeFromParent();pigeonFlock=undefined;
   npcSnapshots.clear();npcSnapshotHost='';worldRevision=-1;knownFruits.clear();heldResource=undefined;acquiring=false;lastStarRequest=0;appliedRides.clear();rosterSignature='';
   for(const row of remoteStatRows.values())row.remove();remoteStatRows.clear();playerHostBadge.hidden=true;
@@ -1186,6 +1263,7 @@ renderer.setAnimationLoop((time: number) => {
   if(featherHud.update(pigeonFeeding,time,playing&&!settingsOpen&&!cosmicArena.loading&&!cosmicArena.active&&!roundFinished()))sounds.playTaskComplete();
   if(sealHud.update(sealProgress,selectedPortalBoss()==='meta-knight'&&metaKnightPortalReady(),time,playing&&!settingsOpen&&!cosmicArena.loading&&!cosmicArena.engaged&&!roundFinished()))sounds.playTaskComplete();
   meadowPortal.setBoss(selectedPortalBoss());meadowPortal.setWorking(metaKnightPortalReady());meadowPortal.update(time*.001);
+  if(character)khlebushekCarry(character.actor)?.pose.clear();
   if(character&&(cosmicArena.active||cosmicArena.loading)){
     syncNetworkWorld(dt);tickMeadowWhileAway(dt);
     if(roundFinished()){cosmicArena.leave();return;}
@@ -1319,7 +1397,8 @@ renderer.setAnimationLoop((time: number) => {
       if(onFoot)constrainNpc(npc.actor.position,npc.actor.scale.x,npcPrevious);
       ponds.apply(npc,npcPrevious,onFoot);npc.syncSwimming();
     }
-    if(playing)tickWildPigeons(dt,people,[{id:network?.id??'solo',position:character.actor.position,hasBread:bread.holds(network?.id??'solo'),isPigeon:character.isPigeon},...Array.from(network?.actors??[],([id,actor])=>({id,position:remotePlayers?.players.get(id)?.actor.position??new THREE.Vector3().fromArray(actor.p),hasBread:bread.holds(id),isPigeon:isPigeonVariant(KIRBY_VARIANTS[actor.variant]?.[0])}))],true);
+    if(character.attackHit&&!network&&pushWildPigeon(character)){character.attackHit=false;sounds.playBoing(.7);}
+    if(playing)tickWildPigeons(dt,people,pigeonPlayers(character),true);
     centipedeTick();
     if(!network){soloFlowerGame=advanceFlowerGame(soloFlowerGame,Date.now(),[flowerActor(character)]);if(soloFlowerGame?.winners.includes('solo'))awardFirst(character,'flowers');}
     if(!network){soloNumberGame=advanceNumberGame(soloNumberGame,Date.now(),[flowerActor(character)]);if(soloNumberGame?.winners.includes('solo'))awardFirst(character,'numbers');}
@@ -1361,7 +1440,9 @@ renderer.setAnimationLoop((time: number) => {
   camera.position.set(cameraTarget.x + distance * viewScale * Math.cos(elevation) * Math.sin(azimuth), cameraTarget.y + distance * viewScale * Math.sin(elevation), cameraTarget.z + distance * viewScale * Math.cos(elevation) * Math.cos(azimuth));
   if(character&&mountainLedges.handles(character))mountainLedges.constrainCamera(camera.position,cameraTarget);
   else constrainToMeadow(camera.position, .5);
-  camera.lookAt(cameraTarget);
+  if(home.active&&character?.isKhlebushek){
+    home.frameBed(camera.position,cameraLook.copy(cameraTarget));camera.lookAt(cameraLook);
+  }else camera.lookAt(cameraTarget);
   camera.updateMatrixWorld();
   if(home.dogHouse.update(dt,camera.position)&&playing&&character){
     home.dogHouse.getWorldPosition(dogSoundPosition);
@@ -1392,8 +1473,9 @@ renderer.setAnimationLoop((time: number) => {
   sealLocations.update(camera.position);
   updateNetwork(dt);
   clearPigeonCarryPoses();
-  watermill.update(dt,watermill.quest.owner===(network?.id??'solo')?character?.actor:remotePlayers?.players.get(watermill.quest.owner)?.actor);
   const breadActors=new Map<string,THREE.Object3D>();if(character)breadActors.set(network?.id??'solo',character.actor);for(const [id,c] of remotePlayers?.players??[])breadActors.set(id,c.actor);
+  for(const [id,actor] of breadActors){const carry=khlebushekCarry(actor);if(carry){carry.active=bread.holds(id)||millCarrying(watermill.quest,id);advanceKhlebushekCarry(actor,dt);}}
+  watermill.update(dt,breadActors.get(watermill.quest.owner));
   bread.update(network?.serverNow??Date.now(),breadActors);
   for(const loaf of bread.loaves)preparedShadows.prepareBread(loaf);
   checkCharacterUnlock();
@@ -1526,7 +1608,7 @@ function tickMeadowWhileAway(dt:number){
  if(host){npcSwimming.update(dt,npcs,constrainNpc);fireflies?.prepareNpcs(npcs,true,dt,character!.actor.position);
   for(const npc of npcs){npc.fruitBoost.update(dt);npcPrevious.copy(npc.actor.position);if(!balloons.owns(npc))npc.update(dt,neighbors,constrainNpc);const foot=npc.state!=='Balloon'&&npc.fireflyIndex===undefined;if(foot)constrainNpc(npc.actor.position,npc.actor.scale.x,npcPrevious);ponds.apply(npc,npcPrevious,foot);npc.syncSwimming();}
  }
- tickWildPigeons(dt,people,Array.from(network?.actors??[],([id,a])=>({id,position:remotePlayers?.players.get(id)?.actor.position??new THREE.Vector3().fromArray(a.p),hasBread:bread.holds(id),isPigeon:isPigeonVariant(KIRBY_VARIANTS[a.variant]?.[0])})));
+ tickWildPigeons(dt,people,pigeonPlayers());
  fireflies?.update(dt,daylight(currentDayPhase()).night,camera.position);fireflies?.syncNpcRiders(npcs,host,dt);
  watermill.tickQuest(now,millActor(character!),sendMill,!!network);
  if(!network){bread.state=advanceBread(bread.state,now,mountainLedges.networkState());soloFlowerGame=advanceFlowerGame(soloFlowerGame,now,[]);soloNumberGame=advanceNumberGame(soloNumberGame,now,[]);centipedeTick();}
@@ -1636,7 +1718,8 @@ function syncNetworkWorld(dt:number){
   for(const [id,bird] of wildBirds){
    const state=w[id];if(!state)continue;
    const handoff=birdHandoffs[id];
-   const checkpoint=handoff&&handoff.seed===state.seed&&handoff.fearCount===state.fearCount&&handoff.friend?.at===state.friend?.at?handoff:state;
+   const canSmooth=handoff&&!handoff.hunt&&!state.hunt&&!handoff.crumbs&&!state.crumbs&&handoff.burstSerial===state.burstSerial;
+   const checkpoint=canSmooth&&handoff.seed===state.seed&&handoff.fearCount===state.fearCount&&handoff.friend?.at===state.friend?.at?handoff:state;
    bird.npc.applyNetworkState(checkpoint,network.host||worldRevision<0);bird.ready=true;
    if(worldRevision<0){bird.fearSeen=checkpoint.fearCount;bird.joySeen=checkpoint.clip==='Joy';bird.helloSeen=checkpoint.clip==='Hello';}
   }

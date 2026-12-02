@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {khlebushekCarry} from './khlebushek';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {rigidMeshWork} from './rigid-batch';
 import {startupWork} from './startup-tasks';
@@ -247,11 +248,15 @@ export class MillBakery {
   if(carry){
    carry.visible=!!owner;
    if(owner){
-    const hand=owner.getObjectByName('Left_hand_attachment')??owner.getObjectByName('Right_arm')??owner.getObjectByName('Right_wing');
-    const shoulder=owner.getObjectByName(owner.getObjectByName('Left_hand_attachment')?'Left_shoulder':'Right_shoulder');if(shoulder)shoulder.rotation.set(-.38,-.3,.24);
-    owner.updateWorldMatrix(true,true);
+    const nativeHand=khlebushekCarry(owner)?.hand;
+    const hand=nativeHand??owner.getObjectByName('Left_hand_attachment')??owner.getObjectByName('Right_arm')??owner.getObjectByName('Right_wing');
+    if(!nativeHand){
+     const shoulder=owner.getObjectByName(owner.getObjectByName('Left_hand_attachment')?'Left_shoulder':'Right_shoulder');if(shoulder)shoulder.rotation.set(-.38,-.3,.24);
+     owner.updateWorldMatrix(true,true);
+    }
     const carryScale=Math.max(.65,owner.scale.x*.55);
-    if(hand?.name==='Right_wing'){
+    if(nativeHand){nativeHand.getWorldPosition(this.scratch);this.scratch.y+=(carry===this.flour?-.77:.18)*carryScale;}
+    else if(hand?.name==='Right_wing'){
      pigeonCarryGrip(hand,this.scratch);this.scratch.y+=(carry===this.flour?-.77:.18)*carryScale;
     }else if(hand){this.scratch.set(.24,0,0);hand.updateWorldMatrix(true,false);hand.localToWorld(this.scratch);}else this.scratch.set(1.1,.9,.25).multiplyScalar(owner.scale.x).applyQuaternion(owner.quaternion).add(owner.position);
     this.group.worldToLocal(this.scratch);carry.position.copy(this.scratch);carry.quaternion.copy(owner.quaternion);carry.scale.setScalar(carryScale);

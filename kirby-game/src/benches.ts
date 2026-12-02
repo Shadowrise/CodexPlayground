@@ -5,6 +5,7 @@ import { LANDMARKS } from './landmark-sites';
 import { TREEHOUSE_SITE, TREEHOUSE_HEIGHT_SCALE } from './treehouse';
 import {DEPOT_PLATFORM,DEPOT_BENCHES} from './depot-floor';
 import {OAK_BENCH_WIDTH,OAK_BENCH_SEAT_HEIGHT} from './bench-model';
+import {fitRider,restoreRider} from './rider-size';
 
 export type BenchSeat={position:Vector3;yaw:number;floor:number;width:number;kind:'picnic'|'treehouse'|'depot'};
 export const BENCH_SEATS:BenchSeat[]=[
@@ -26,7 +27,7 @@ export class Benches {
   private startBlend=0;
   private blend=0;
   get active(){return !!this.rider;}
-  cancel(){this.rider?.setActivity('Idle');this.rider=undefined;}
+  cancel(){if(this.rider?.isKhlebushek)restoreRider(this.rider);this.rider?.setActivity('Idle');this.rider=undefined;}
   outlineSeat(position:Vector3){return this.nearby(position);}
   private nearby(position:Vector3) {
     return BENCH_SEATS.filter(seat=>Math.abs(position.y-seat.floor)<.5 && Math.hypot(position.x-seat.position.x,position.z-seat.position.z)<3)
@@ -39,7 +40,9 @@ export class Benches {
     this.rider=character;this.seat=seat;this.from.copy(character.actor.position);this.yaw=character.yaw;
     this.previousState=character.state==='Lookout'?'Lookout':'Idle';this.elapsed=0;this.leaving=false;this.blend=0;
     this.target.copy(seat.position);this.target.y-=.18*character.actor.scale.x;
-    const offset=Math.max(0,character.actor.scale.x-1)*.65;
+    const limit=(seat.width-.20)/2.7,effective=Math.min(limit,character.actor.scale.x);
+    if(character.isKhlebushek)this.target.y=seat.position.y-.055*effective;
+    const offset=character.isKhlebushek?.18*effective:Math.max(0,character.actor.scale.x-1)*.65;
     this.target.x+=Math.sin(seat.yaw)*offset;this.target.z+=Math.cos(seat.yaw)*offset;
     character.setActivity('Sitting');
   }
@@ -49,6 +52,7 @@ export class Benches {
     const t=Math.min(1,this.elapsed/(this.leaving?.35:.5)),smooth=t*t*(3-2*t);
     if(!this.leaving && t===1)awardFirst(c,'bench');
     this.blend=this.leaving?this.startBlend*(1-smooth):smooth;
+    if(c.isKhlebushek)fitRider(c,(this.seat!.width-.20)/2.7,this.blend);
     c.mixer.update(dt);c.actor.position.lerpVectors(this.from,this.target,this.blend);
     const delta=Math.atan2(Math.sin(this.seat!.yaw-this.yaw),Math.cos(this.seat!.yaw-this.yaw));
     c.yaw=this.yaw+delta*this.blend;c.actor.rotation.set(0,c.yaw,0);
@@ -57,6 +61,6 @@ export class Benches {
       if(foot)foot.rotation.x=MathUtils.lerp(foot.rotation.x,-.9,this.blend);
       if(arm){arm.rotation.x=MathUtils.lerp(arm.rotation.x,-.3,this.blend);arm.rotation.z=MathUtils.lerp(arm.rotation.z,(side==='Left'?-1:1)*.3,this.blend);}
     }
-    if(this.leaving && t===1){c.actor.position.copy(this.from);c.setActivity(this.previousState);this.rider=undefined;}
+    if(this.leaving && t===1){if(c.isKhlebushek)restoreRider(c);c.actor.position.copy(this.from);c.setActivity(this.previousState);this.rider=undefined;}
   }
 }

@@ -28,10 +28,12 @@ test('save round trip restores size, independent speed, fruit boosts, visibility
  player.actor.position.set(12,0,33);player.yaw=.8;player.resizeTo(2,true);player.shrink(3);player.eatFruit();player.eatFruit();player.fruitBoost.update(10);
  player.achievements.add('bench');player.achievements.add('star');player.achievements.add('firefly');npcs[3].achievements.add('balloon');
  player.skyCheckpoint=3;player.mountainCheckpoint=2;player.eventPoints=6;
- player.starBlessed=true;player.starRemaining=18;player.starCooldown=108;
+ player.starBlessed=true;player.starRemaining=18;player.starCooldown=108;player.collectedCrumbRemainder=2;
  npcs[3].actor.position.set(-15,0,90);npcs[3].eatFruit();
  world.restore(world.fruits.map((_,i)=>i<3),1);
  const save=parseSave(JSON.stringify(captureGame(player,variant,npcs,world)));
+ assert.equal(save.player.crumbRemainder,2);
+ assert.throws(()=>parseSave(JSON.stringify({...save,player:{...save.player,crumbRemainder:3}})));
  const seals={collected:{maze:{by:'solo',at:123},treehouse:{by:'solo',at:456}}};
  const sealed=captureGame(player,variant,npcs,world,false,undefined,false,undefined,undefined,undefined,seals);
  assert.deepEqual(parseSave(JSON.stringify(sealed)).seals,seals,'collected seals survive saving and loading');
@@ -44,6 +46,7 @@ test('save round trip restores size, independent speed, fruit boosts, visibility
  const restored=new CharacterController(cloneVariant(model.scene,variant,false),model.animations);
  const friends=createNpcs(model.scene,model.animations,variant),fruits=new FruitWorld();
  restoreGame(save,restored,friends,fruits);
+ assert.equal(restored.collectedCrumbRemainder,2);
  assert.deepEqual([...restored.achievements],['bench','star','firefly']);assert(friends[3].achievements.has('balloon'));
  assert.throws(()=>parseSave(JSON.stringify({...save,player:{...save.player,achievements:['bench','bench']}})));
  assert.equal(restored.eventPoints,6);assert.throws(()=>parseSave(JSON.stringify({...save,player:{...save.player,eventPoints:13}})));

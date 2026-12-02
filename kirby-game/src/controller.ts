@@ -23,6 +23,7 @@ import type {Camera} from 'three';
 import {KirbyDashMotion} from './kirby-dash-motion';
 import {FruitEatingPose} from './fruit-eating';
 import {TURN_RATE} from './movement-input';
+import {khlebushekClip,KhlebushekOverlay,setupKhlebushekCarry} from './khlebushek';
 
 export type Input = { forward: boolean; backward?: boolean; left: boolean; right: boolean; jump?: boolean; jumpPressed?:boolean; dashPressed?:boolean; attack?: boolean; attackPressed?:boolean; eat?: boolean; steer?: number; moveYaw?:number; movementMultiplier?:number };
 
@@ -32,6 +33,7 @@ export class CharacterController {
   readonly actions = new Map<string, AnimationAction>();
   readonly isPigeon: boolean;
   readonly isMetaKnight: boolean;
+  readonly isKhlebushek: boolean;
   /** Native rigs supply their own poses instead of the original Kirby overlays. */
   readonly hasNativeAnimations: boolean;
   readonly fruitEating: FruitEatingPose;
@@ -90,8 +92,25 @@ export class CharacterController {
     this.pigeonFlightWings?.update(this.mixer.time,flying);
   }
   private duelDazedPose?:DuelDazedPose;
-  clearDuelDazedPose(){this.duelDazedPose?.clear();}
+  private khlebushekDaze?:{clip:AnimationClip;seated:KhlebushekOverlay;face:KhlebushekOverlay;since?:number;last?:number};
+  clearDuelDazedPose(){this.duelDazedPose?.clear();this.khlebushekDaze?.face.clear();this.khlebushekDaze?.seated.clear();}
   updateDuelDazedPose(now:number,dazed:boolean,seat=true){
+    if(this.khlebushekDaze){
+      this.clearDuelDazedPose();
+      const pose=this.khlebushekDaze;
+      if(!dazed){
+        if(pose.since!==undefined&&pose.last!==undefined&&now-pose.last<150){
+          const held=(pose.last-pose.since)/1000;
+          (seat?pose.seated:pose.face).apply(held%pose.clip.duration,Math.min(1,held/.15)*(1-Math.max(0,now-pose.last)/150));
+        }else pose.since=undefined;
+        return;
+      }
+      if(pose.since===undefined||pose.last!==undefined&&now-pose.last>500)pose.since=now;
+      pose.last=now;
+      const elapsed=Math.max(0,(now-pose.since)/1000);
+      (seat?pose.seated:pose.face).apply(elapsed%pose.clip.duration,Math.min(1,elapsed/.15));
+      return;
+    }
     if(!dazed){this.clearDuelDazedPose();return;}
     this.duelDazedPose??=new DuelDazedPose(this.actor,this.isMetaKnight?'meta-knight':this.isPigeon?'pigeon':'kirby');this.duelDazedPose.apply(now,seat);
   }
@@ -137,6 +156,7 @@ export class CharacterController {
   readonly achievements=new Set<ScoreAction>();
   starBlessed = false;
   starRemaining = 0;
+  collectedCrumbRemainder=0;
   starCooldown = 0;
   activateStarPower(){this.starRemaining=30;}
   private flightBoost = 1;
@@ -171,6 +191,7 @@ export class CharacterController {
     this.eatElapsed = undefined;
   }
   readonly animationRoot: Object3D;
+  private readonly khlebushekClips=new Map<string,NonNullable<ReturnType<typeof khlebushekClip>>>();
   get speed() { return this.duelSize?6.8:6.8 * this.sizeSpeedMultiplier * this.fruitBoost.multiplier * (this.starRemaining > 0 ? 2 : 1); }
   get backwardSpeed() { return this.duelSize?2.8:1.65 * this.sizeSpeedMultiplier * this.fruitBoost.multiplier * (this.starRemaining > 0 ? 2 : 1); }
 
@@ -179,9 +200,11 @@ export class CharacterController {
     model.traverse(node=>{if(node.userData.character==='pigeon')pigeon=true;if(node.userData.character==='meta-knight')metaKnight=true;});
     this.isPigeon=pigeon;
     this.isMetaKnight=metaKnight;
-    this.hasNativeAnimations=pigeon||metaKnight;
+    this.isKhlebushek=model.userData.character==='khlebushek';
+    this.hasNativeAnimations=pigeon||metaKnight||this.isKhlebushek;
     this.actor.add(model);
-    this.fruitEating=new FruitEatingPose(this.actor,metaKnight?'meta-knight':pigeon?'pigeon':'kirby');
+    const eat=clips.find(clip=>clip.name==='Eat');
+    this.fruitEating=new FruitEatingPose(this.actor,this.isKhlebushek?'khlebushek':metaKnight?'meta-knight':pigeon?'pigeon':'kirby',this.isKhlebushek&&eat?new KhlebushekOverlay(this.actor,eat,'face'):undefined);
     this.actor.add(this.cloud);
     this.mixer = new AnimationMixer(model);
     // Scene and root share a GLB name; GLTFLoader renames the animated node Kirby_1.
@@ -195,8 +218,15 @@ export class CharacterController {
     const root = PropertyBinding.findNode(model, PropertyBinding.parseTrackName(rootTrack.name).nodeName);
     if (!(root instanceof Object3D)) throw new Error('Некорректный корень персонажа');
     this.animationRoot = root;
+    if(this.isKhlebushek){
+      setupKhlebushekCarry(this.actor,clips.find(c=>c.name==='CarryBread')!);
+      const clip=clips.find(c=>c.name==='DuelDazed')!;
+      this.khlebushekDaze={clip,seated:new KhlebushekOverlay(model,clip,'dazed'),face:new KhlebushekOverlay(model,clip,'face')};
+    }
     for (const source of clips) {
       if(source.name==='Attack'&&!this.isMetaKnight)continue;
+      const metadata=this.isKhlebushek?khlebushekClip(source):undefined;
+      if(metadata)this.khlebushekClips.set(source.name,metadata);
       const clip = source.clone();
       if(source.name==='Jump'&&!this.hasNativeAnimations){
         // The controller owns the ballistic height; keep only the authored jump pose.
@@ -229,7 +259,7 @@ export class CharacterController {
       if (!this.actions.has(name)) throw new Error(`В модели отсутствует анимация ${name}`);
     }
     if(!this.hasNativeAnimations)this.actions.set('Swim',this.mixer.clipAction(swimClip(clips.find(c=>c.name==='Idle')!,model)));
-    {const dash=this.actions.get('Fly')!.getClip().clone();dash.name='Dash';this.actions.set('Dash',this.mixer.clipAction(dash));}
+    if(!this.isKhlebushek){const dash=this.actions.get('Fly')!.getClip().clone();dash.name='Dash';this.actions.set('Dash',this.mixer.clipAction(dash));}
     this.play('Idle');
     if(this.isMetaKnight){this.bladeGlow=new MetaKnightBladeGlow(this.actor.getObjectByName('Galaxia')!);this.updateKnightBladeGlow();}
   }
@@ -237,8 +267,9 @@ export class CharacterController {
   private play(name: string) {
     if (this.active && this.state === name) return;
     const next = this.actions.get(name)!;
-    next.reset().setEffectiveTimeScale(name==='Run'&&!this.isPigeon?2:1).setEffectiveWeight(1);
-    const nativeClip=this.isPigeon?PIGEON_CLIP_BY_NAME[name as PigeonClipName]:this.isMetaKnight?META_KNIGHT_CLIP_BY_NAME[name as MetaKnightClipName]:undefined;
+    const clip=next.getClip(),gameDuration=this.isKhlebushek?(name==='Jump'?JUMP_SECONDS:name==='Dash'?PLAYER_KNIGHT_DASH.duration:name==='Roll'?.95:undefined):undefined;
+    next.reset().setEffectiveTimeScale(gameDuration?clip.duration/gameDuration:name==='Run'&&!this.isPigeon?2:1).setEffectiveWeight(1);
+    const nativeClip=this.isKhlebushek?this.khlebushekClips.get(name):this.isPigeon?PIGEON_CLIP_BY_NAME[name as PigeonClipName]:this.isMetaKnight?META_KNIGHT_CLIP_BY_NAME[name as MetaKnightClipName]:undefined;
     const turning = this.hasNativeAnimations ? !(nativeClip?.loop??true) : name === 'Push' || name === 'Eat' || name === 'Jump';
     next.setLoop(turning ? LoopOnce : LoopRepeat, turning ? 1 : Infinity);
     next.clampWhenFinished = turning;
@@ -259,8 +290,8 @@ export class CharacterController {
   }
   private beginPush(input: Input) {
     // Galaxia reaches the target after the lunge's windup, at PUSH_HIT.
-    this.attackHit = !this.isMetaKnight;
-    this.pushArmed = this.isMetaKnight;
+    this.attackHit = !this.isMetaKnight&&!this.isKhlebushek;
+    this.pushArmed = this.isMetaKnight||this.isKhlebushek;
     this.pushReady = PUSH_COOLDOWN_MS / 1000;
     this.attackElapsed = 0;
     if (!this.hasNativeAnimations && (input.forward || input.backward)) this.state = 'Push';
@@ -290,6 +321,18 @@ export class CharacterController {
     this.animationRoot.rotation.set(0,0,0);this.animationRoot.scale.setScalar(1);
   }
 
+  /** Ride physics supplies phase, so the squash and landing meet the moving support. */
+  sampleActivity(name:string,phase:number,dt:number){
+    const action=this.actions.get(name);
+    if(action&&this.active===action){action.paused=true;action.time=phase*action.getClip().duration;}
+    this.mixer.update(dt);
+  }
+
+  get authoredPhase(){
+    return this.active&&this.khlebushekClips.get(this.state)?.loop===false
+      ?Math.max(0,Math.min(1,this.active.time/this.active.getClip().duration)):undefined;
+  }
+
   private move(dt: number, input: Input, factor = 1) {
     if(this.swimming)factor*=.55;
     factor*=input.movementMultiplier??1;
@@ -308,15 +351,17 @@ export class CharacterController {
 
   /** Native stance travel determines cadence, including size and boosts. */
   syncPigeonLocomotion(dt:number,distance:number){
-    if(!this.isPigeon||this.flight.active||this.swimming||!isPigeonGait(this.state))return false;
+    if(!(this.isPigeon||this.isKhlebushek)||this.flight.active||this.swimming||!isPigeonGait(this.state))return false;
     const model=this.animationRoot.parent;
     const visualScale=this.actor.scale.x*(model&&model!==this.actor?model.scale.x:1);
-    this.actions.get(this.state)!.setEffectiveTimeScale(pigeonGaitRate(this.state,distance,dt,visualScale));
+    const action=this.actions.get(this.state)!;
+    const stride=this.khlebushekClips.get(this.state)?.strideDistance;
+    action.setEffectiveTimeScale(stride?(dt>0?distance*action.getClip().duration/(dt*Math.abs(stride)*visualScale):0):pigeonGaitRate(this.state,distance,dt,visualScale));
     return true;
   }
 
   private advanceGroundMixer(dt:number){
-    if(this.isPigeon&&isPigeonGait(this.state)){
+    if((this.isPigeon||this.isKhlebushek)&&isPigeonGait(this.state)){
       this.constrainPosition();
       const distance=Math.hypot(this.actor.position.x-this.gaitFrom.x,this.actor.position.z-this.gaitFrom.z);
       if(this.syncPigeonLocomotion(dt,distance)){
@@ -329,7 +374,7 @@ export class CharacterController {
   /** Correct the current gait after walls or deck movement resolve the actor position. */
   finishPigeonGroundMovement(dt:number,previousX:number,previousZ:number){
     const frame=this.gaitFrame;this.gaitFrame=undefined;
-    if(dt<=0||!this.isPigeon||!isPigeonGait(this.state)||this.flight.active||this.swimming)return;
+    if(dt<=0||!(this.isPigeon||this.isKhlebushek)||!isPigeonGait(this.state)||this.flight.active||this.swimming)return;
     const action=this.actions.get(this.state)!;
     const consumed=frame&&frame.state===this.state&&Math.abs(frame.mixerTime-this.mixer.time)<1e-8?frame.rate:action.getEffectiveTimeScale();
     const distance=Math.hypot(this.actor.position.x-previousX,this.actor.position.z-previousZ);
@@ -402,7 +447,7 @@ export class CharacterController {
     this.jumpWasHeld = !!input.jump;
     if(jumpPressed && this.flight.active)this.flight.press();
     if(!this.knightDash.active&&this.flight.active&&attackPressed&&this.pushReady<=0){
-      this.attackHit=!this.isMetaKnight;this.pushArmed=this.isMetaKnight;this.pushReady=PUSH_COOLDOWN_MS/1000;this.airPush=0;
+      this.attackHit=!this.isMetaKnight&&!this.isKhlebushek;this.pushArmed=this.isMetaKnight||this.isKhlebushek;this.pushReady=PUSH_COOLDOWN_MS/1000;this.airPush=0;
       if(this.hasNativeAnimations)this.replayPush();
     }
     if (!this.flight.active && this.eatElapsed === undefined && attackPressed && this.pushReady <= 0) this.beginPush(input);
@@ -485,8 +530,8 @@ export class CharacterController {
       if(this.state.startsWith('Rotate')) {
         const action=this.actions.get(this.state)!;
         // Native preview clips are one-shot; held steering keeps footwork cycling.
-        const speed=2*Math.max(.35,Math.abs(steering));
-        action.setLoop(LoopRepeat,Infinity).setEffectiveTimeScale(speed*action.getClip().duration/.4);
+        const speed=Math.max(.35,Math.abs(steering));
+        action.setLoop(LoopRepeat,Infinity).setEffectiveTimeScale(this.isKhlebushek?speed*1.25:2*speed*action.getClip().duration/.4);
       } else if(this.state==='Run'&&!this.isPigeon) {
         this.actions.get('Run')!.setEffectiveTimeScale(2);
       }

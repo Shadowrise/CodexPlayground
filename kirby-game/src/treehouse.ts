@@ -7,6 +7,7 @@ import { awardFirst } from './score';
 import * as T from 'three';
 import type { CharacterController, Input } from './controller';
 import {TREEHOUSE_LOCATION,TREEHOUSE_DECK_HEIGHT,TREEHOUSE_BALCONY} from './treehouse-site';
+import {fitRider,restoreRider} from './rider-size';
 
 export const TREEHOUSE_SITE=new T.Vector3(TREEHOUSE_LOCATION.x,0,TREEHOUSE_LOCATION.z);
 export type TreehouseSound='ladder'|'creak'|'leaves'|'cheer';
@@ -66,8 +67,8 @@ export class Treehouse {
     character.setActivity(this.activity==='climb'?'Climb':'Swing');
   }
   private dive(){this.activity='dive';this.elapsed=0;this.from.copy(this.rider!.actor.position);this.rider!.setActivity('LeafDive');this.sound('cheer');}
-  cancel(){this.rider?.setActivity('Idle');this.rider=undefined;}
-  private finish(){const c=this.rider!;c.actor.position.copy(TREEHOUSE_SITE).add(new T.Vector3(this.activity==='swing'?-11:8,0,this.activity==='swing'?9:13));c.actor.rotation.set(0,0,0);c.yaw=0;c.setActivity('Idle');this.rider=undefined;}
+  cancel(){if(this.rider?.isKhlebushek)restoreRider(this.rider);this.rider?.setActivity('Idle');this.rider=undefined;}
+  private finish(){const c=this.rider!;if(c.isKhlebushek)restoreRider(c);c.actor.position.copy(TREEHOUSE_SITE).add(new T.Vector3(this.activity==='swing'?-11:8,0,this.activity==='swing'?9:13));c.actor.rotation.set(0,0,0);c.yaw=0;c.setActivity('Idle');this.rider=undefined;}
   constrain(position:T.Vector3,size:number){const dx=position.x-TREEHOUSE_SITE.x,dz=position.z-(TREEHOUSE_SITE.z-6),r=2.4+.65*size,d=Math.hypot(dx,dz);if(d<r){position.x=TREEHOUSE_SITE.x+(d>.001?dx/d:1)*r;position.z=TREEHOUSE_SITE.z-6+(d>.001?dz/d:0)*r;}}
   update(dt:number,input:Input=idle,jump=false) {
     this.clock+=dt;this.leafPile.update(dt);this.elapsed+=dt;
@@ -80,8 +81,10 @@ export class Treehouse {
     if(this.activity==='climb'){
       const u=Math.min(1,this.elapsed/5.2),s=u*u*(3-2*u);
       const base=TREEHOUSE_SITE.clone().add(new T.Vector3(-4,0,11));
+      if(c.isKhlebushek){fitRider(c,.78,T.MathUtils.smoothstep(u,0,.12));base.z+=.74;}
       if(u<.12)c.actor.position.lerpVectors(this.from,base,u/.12);
       else c.actor.position.copy(base).add(new T.Vector3(0,DECK*TREEHOUSE_HEIGHT_SCALE*(s-.039744)/.960256,-4*(s-.039744)/.960256));
+      if(c.isKhlebushek)c.actor.position.z-=.74*T.MathUtils.smoothstep(u,.86,1);
       c.yaw=Math.PI;c.actor.rotation.y=c.yaw;
       const step=Math.sin(this.elapsed*12);
       if(armL)armL.rotation.x=-1+step*.7;if(armR)armR.rotation.x=-1-step*.7;
@@ -93,6 +96,7 @@ export class Treehouse {
       c.yaw+=(input.steer??(Number(input.left)-Number(input.right)))*1.8*dt;c.actor.rotation.y=c.yaw;
       const movement=(Number(input.forward)-Number(!!input.backward))*2.4*dt;
       if(c.hasNativeAnimations && c.state!=='Sitting')c.setActivity(movement?(movement>0?'Walk':'WalkBackward'):'Lookout');
+      if(c.isKhlebushek&&!['Sitting','Lookout'].includes(c.state))c.syncPigeonLocomotion(dt,Math.abs(movement));
       c.actor.position.x=T.MathUtils.clamp(c.actor.position.x+Math.sin(c.yaw)*movement,TREEHOUSE_BALCONY.minX,TREEHOUSE_BALCONY.maxX);
       c.actor.position.z=T.MathUtils.clamp(c.actor.position.z+Math.cos(c.yaw)*movement,TREEHOUSE_BALCONY.minZ,TREEHOUSE_BALCONY.maxZ);
       if(footL)footL.rotation.x=movement?Math.sin(this.clock*10)*.3:0;if(footR)footR.rotation.x=movement?-Math.sin(this.clock*10)*.3:0;
@@ -106,14 +110,16 @@ export class Treehouse {
     }else if(this.activity==='land'){
       const u=Math.min(1,this.elapsed/.7),squash=Math.sin(u*Math.PI)*.28;
       c.actor.position.y=.35*(1-u);
-      c.animationRoot.scale.set(1+squash,1-squash,1+squash);c.animationRoot.rotation.x=0;
+      if(c.isKhlebushek)fitRider(c,.78,1-u);
+      else {c.animationRoot.scale.set(1+squash,1-squash,1+squash);c.animationRoot.rotation.x=0;}
       if(u===1)this.finish();
     }else{
       this.swing.updateWorldMatrix(true,false);
-      const seatY=c.isPigeon?SWING_SEAT_Y+SWING_SEAT_THICKNESS/2:-5.58;
-      const seat=this.swing.localToWorld(new T.Vector3(0,seatY,0));
-      if(this.elapsed>=1.5)awardFirst(c,'swing');
       const mount=Math.min(1,this.elapsed/.65),blend=mount*mount*(3-2*mount);
+      if(c.isKhlebushek)fitRider(c,.89,blend);
+      const seatY=c.isKhlebushek?SWING_SEAT_Y+SWING_SEAT_THICKNESS/2-.116*Math.min(.89,size):c.isPigeon?SWING_SEAT_Y+SWING_SEAT_THICKNESS/2:-5.58;
+      const seat=this.swing.localToWorld(new T.Vector3(0,seatY,c.isKhlebushek?.18:0));
+      if(this.elapsed>=1.5)awardFirst(c,'swing');
       c.actor.position.lerpVectors(this.from,seat,blend);
       c.actor.rotation.set(this.swingAngle,0,0);c.yaw=0;
       if(armL)armL.rotation.z=-.7;if(armR)armR.rotation.z=.7;

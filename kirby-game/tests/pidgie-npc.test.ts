@@ -10,14 +10,33 @@ import {applyBread,canPickBread,newBread,grantBread,holdsBread,breadOffering,bre
 
 // Exercise the same rig and beak trajectory as the game without rebuilding
 // the authored sculpt and its paint atlas for every regression run.
-const template=await (async()=>{
- const bytes=await readFile(new URL('../public/models/pigeon-animated.glb',import.meta.url)),loader=new GLTFLoader();
+async function loadTemplate(model:string){
+ const bytes=await readFile(new URL(`../public/models/${model}-animated.glb`,import.meta.url)),loader=new GLTFLoader();
  loader.register(()=>({name:'NodeTextureMetadata',loadTexture:()=>Promise.resolve(new T.Texture())}));
  return loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-})();
+}
+const template=await loadTemplate('pigeon');
 const create=(options:Partial<PidgieNpcOptions>={})=>new PidgieNpc(template,{seed:131,safeGround:()=>true,...options});
 const bodyMesh=(root:T.Object3D)=>(root.getObjectByName('Continuous pigeon body')??root.getObjectByName('Continuous_pigeon_body')) as T.SkinnedMesh;
 const advance=(bird:PidgieNpc,seconds:number,people:readonly T.Vector3[]=[],players:readonly PidgiePlayer[]=[])=>{for(let i=0;i<Math.ceil(seconds*60);i++)bird.update(Math.min(1/60,seconds-i/60),people,undefined,players);};
+
+test('all five meadow rigs ease both eyelids shut for the entire nap and open them on waking after a handoff',async()=>{
+ for(const model of ['pigeon','snowball','ugolyok','ryzhik','kurlyk']){
+  const rig=model==='pigeon'?template:await loadTemplate(model),bird=new PidgieNpc(rig,{seed:131,safeGround:()=>true});
+  const lids=['Left_eyelid','Right_eyelid'].map(name=>bird.model.getObjectByName(name)!);
+  const awake=bird.networkState(),nap:PidgieState={...awake,phase:'chase',hunt:{player:'baker',mode:'nap',index:-1,stuck:0,joyIn:3},clip:'Sitting',clipTime:0};
+  assert(bird.applyNetworkState(awake,true));assert(lids.every(lid=>lid.scale.y===0),model);
+  assert(bird.applyNetworkState(nap));bird.updateRemote(.14);
+  assert(lids.every(lid=>lid.scale.y>0&&lid.scale.y<1),model);
+  for(const delta of [.4,2,3,7,7]){
+   bird.updateRemote(delta);assert(lids.every(lid=>lid.scale.y===1&&lid.position.y===0),model);
+  }
+  assert(bird.applyNetworkState({...nap,elapsed:19.95,clipTime:1.55},true));
+  assert(lids.every(lid=>lid.scale.y===1),model);
+  bird.update(.18,[]);assert.equal(bird.state,'Idle');assert(lids.every(lid=>lid.scale.y>0&&lid.scale.y<1),model);
+  bird.update(.29,[]);assert(lids.every(lid=>lid.scale.y===0),model);
+ }
+});
 
 test('dropping the carried bread ends interest with exactly one scare and flight',()=>{
  const scares:T.Vector3[]=[],bird=create({onScare:p=>scares.push(p)}),player:PidgiePlayer={id:'baker',hasBread:true,position:bird.actor.position.clone().add(new T.Vector3(0,0,4))};

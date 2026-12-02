@@ -12,6 +12,7 @@ import {PlayerSnapshots} from '../src/player-snapshots';
 import {disposeActor} from '../src/actor-lifecycle';
 import {createPlayerModel} from '../src/player-model';
 import {KIRBY_VARIANTS,isPigeonVariant} from '../src/variants';
+import {KHLEBUSHEK} from '../src/variant-palette';
 
 const assets=await Promise.all(['kirby','pigeon','snowball'].map(async name=>{
  const bytes=await readFile(new URL(`../public/models/${name}-animated.glb`,import.meta.url));
@@ -23,7 +24,7 @@ function create(index=0){const asset=assets[index];return new CharacterControlle
 function advance(c:CharacterController,seconds:number,input=idle,fps=100){if(input.dashPressed)c.update(0,input);for(let i=0;i<Math.round(seconds*fps);i++)c.update(1/fps,{...input,dashPressed:false});}
 
 test('every selectable Kirby skin, including the crown and bandana, uses the shared dash',()=>{
- for(const variant of KIRBY_VARIANTS.filter(v=>!isPigeonVariant(v[0])&&v[0]!=='Meta Knight')){
+ for(const variant of KIRBY_VARIANTS.filter(v=>!isPigeonVariant(v[0])&&v[0]!=='Meta Knight'&&v[0]!==KHLEBUSHEK)){
   const rig=createPlayerModel(assets[0],variant),c=new CharacterController(rig.model,rig.clips);
   advance(c,.3,held);assert.equal(c.state,'Dash',variant[0]);assert(c.animationRoot.rotation.x>.45,variant[0]);
   assert(c.actor.getObjectByName('Left_shoulder')!.rotation.z>0,variant[0]);disposeActor(c);

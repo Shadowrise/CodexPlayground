@@ -19,8 +19,8 @@ import {newPigeonFeeding,validPigeonFeeding,recordPigeonFeeding,allPigeonsFed,op
 import {metapidgieFeedingPortalLog} from '../../kirby-game/src/world-log';
 import {newBread,applyBread,advanceBread,grantBread,holdsBread,breadOffering,normalizeBread,type BreadAction} from '../../kirby-game/src/bread-state';
 import {newSealProgress,normalizeSealProgress,collectSeal,allSealsCollected,type SealActor} from '../../kirby-game/src/meta-knight-seal-state';
-import {KIRBY_VARIANTS} from '../../kirby-game/src/variant-palette';
-import {WILD_PIGEONS,isWildPigeonId,pigeonFriendAchievement} from '../../kirby-game/src/wild-pigeons';
+import {KHLEBUSHEK,KIRBY_VARIANTS} from '../../kirby-game/src/variant-palette';
+import {WILD_PIGEONS,isWildPigeonId,pigeonFriendAchievement,wildPigeonPushTarget} from '../../kirby-game/src/wild-pigeons';
 import {canPressNumber,NUMBER_PRESS_MS} from '../../kirby-game/src/number-garden-site';
 import {startNumberGame,advanceNumberGame,pressNumberGame,validNumberGame,NUMBER_EMPTY_MS,type NumberGame} from '../../kirby-game/src/number-garden-game';
 import {canPlayFlower,FLOWER_NOTE_COOLDOWN_MS} from '../../kirby-game/src/musical-flower-site';
@@ -37,17 +37,18 @@ import {newVisitProgress,recordVisitBattle,type VisitProgress} from '../../kirby
 import {initRoomChat,writeRoomChat,roomChatPage,type ChatCursor} from './room-chat';
 import {initHistory,writeVisits,historyPage,type Visit,type HistoryFilter} from './history-store';
 import {allTasks,createStarfall,collectStar,finishStarfall,COLLECT_MS,RESULTS_MS} from '../../kirby-game/src/starfall';
-import {chatText,emoteMessage,pidgieScareLog,pidgieInterestLog,pidgieFriendLog,type LogEntry} from '../../kirby-game/src/world-log';
-import {beginPidgieFeeding} from '../../kirby-game/src/pidgie-state';
+import {chatText,emoteMessage,pigeonChaseLog,pidgieScareLog,pidgieInterestLog,pidgieFriendLog,type LogEntry} from '../../kirby-game/src/world-log';
+import {pigeonShelter} from '../../kirby-game/src/pigeon-shelter';
+import {beginPidgieFeeding,pidgieChasePushable} from '../../kirby-game/src/pidgie-state';
 import { DurableObject } from 'cloudflare:workers';
-import {PROTOCOL,BUILD,validActor,validWorld,validResourceKey,type ActorState,type WorldState,type RoomState,type Event} from '../../kirby-game/src/network-protocol';
+import {PROTOCOL,BUILD,validActor,validWorld,validResourceKey,type ActorState,type WorldState,type RoomState,type Event,type WildChaseEvent} from '../../kirby-game/src/network-protocol';
 import {stepBodySize} from '../../kirby-game/src/body-size';
 import {FruitSpeedBoost} from '../../kirby-game/src/fruit-speed';
 import {INITIAL_DAY_PHASE} from '../../kirby-game/src/day-cycle';
 const MAX_PLAYERS=14,ROOM_NAME='main';
 type OnlineVisit={progress?:VisitProgress;id:string;startedAt:number;activeMs:number;tick:number;lastWrite:number;startScore:number;seq:number;device:DeviceInfo;finished?:boolean};
-type Attachment={id:string;session?:string;name?:string;seen:number;visible:boolean;variant:number;actor?:ActorState;room?:RoomState;adminSize?:number;lastHit?:number;announced?:boolean;lastChat?:number;lastEmote?:number;lastFlower?:number;lastNumber?:number;left?:boolean;lastFrame?:number;window?:number;count?:number;history?:OnlineVisit};
-type DepartedPlayer={id:string;actor:ActorState;savedAt:number};
+type Attachment={id:string;session?:string;name?:string;seen:number;visible:boolean;variant:number;actor?:ActorState;room?:RoomState;adminSize?:number;crumbs?:number;lastBreadHit?:number;crumbStarUntil?:number;lastHit?:number;announced?:boolean;lastChat?:number;lastEmote?:number;lastFlower?:number;lastNumber?:number;left?:boolean;lastFrame?:number;window?:number;count?:number;history?:OnlineVisit};
+type DepartedPlayer={id:string;actor:ActorState;savedAt:number;crumbs?:number};
 /** Permanent archive: deliberately separate from the disposable game room. */
 export class HistoryStore extends DurableObject<Env>{
  constructor(ctx:DurableObjectState,env:Env){super(ctx,env);initHistory(ctx.storage.sql);}
@@ -240,6 +241,37 @@ export class GameRoom extends DurableObject<Env>{
   }
   return true;
  }
+ private wildChaseEvent(host:Attachment,event:WildChaseEvent,now:number){
+  const room=this.room!;
+  if(host.id!==room.host||!isWildPigeonId(event.bird))return;
+  const bird=room.world?.[event.bird];if(!bird)return;
+  const socket=this.players().find(s=>(s.deserializeAttachment() as Attachment).id===event.playerId);
+  const player=socket&&(host.id===event.playerId?host:socket.deserializeAttachment() as Attachment),actor=player?.actor;
+  const receipts=room.wildChaseReceipts??={},receipt=receipts[event.bird]??={};
+  if(event.action==='start'||event.action==='rest'||event.action==='escape'){
+   if(typeof event.notice!=='string'||event.notice.length!==36||receipt[event.action]===event.notice)return;
+   if(event.action==='escape'){
+    if(!socket||receipt.escapePlayer!==event.playerId)return;
+    delete receipt.escapePlayer;
+   }else if(!bird.hunt||bird.hunt.player!==event.playerId||(event.action==='rest'&&bird.hunt.mode!=='nap'))return;
+   receipt[event.action]=event.notice;this.logEntry(pigeonChaseLog(event.bird,event.action));return;
+  }
+  if(!socket||!player||!actor||KIRBY_VARIANTS[player.variant]?.[0]!==KHLEBUSHEK)return;
+  if(event.action==='hit'){
+   if(bird.hunt?.player!==player.id||bird.burstSerial!==event.burst||!Number.isSafeInteger(event.burst)||event.burst<=0||event.burst<=(receipt.burst??0))return;
+   if(!Number.isFinite(event.dx)||!Number.isFinite(event.dz)||Math.abs(Math.hypot(event.dx,event.dz)-1)>.02)return;
+   if(now-(player.lastBreadHit??-Infinity)<1000||actor.roll||actor.state==='Roll'||pigeonShelter(actor.state,actor.progress?.ground??0,!!actor.ride||Object.values(room.locks).includes(player.id),!!actor.location))return;
+   receipt.burst=event.burst;receipt.picked=0;player.lastBreadHit=now;this.send(socket,{type:'bread-hit',dx:event.dx,dz:event.dz});
+  }else if(event.action==='pickup'){
+   if(!Number.isInteger(event.index)||event.index<0||event.index>4||receipt.burst!==event.burst||bird.burstSerial!==event.burst)return;
+   const bit=1<<event.index,batch=bird.crumbs;
+   if(((receipt.picked??0)&bit)||(batch&&!(batch.taken&bit)))return;
+   receipt.picked=(receipt.picked??0)|bit;player.crumbs=((player.crumbs??0)+1)%3;
+   const boost=player.crumbs===0;if(boost){actor.star=30;player.crumbStarUntil=now+30000;}
+   this.send(socket,{type:'crumb-pickup',boost});
+  }else return;
+  if(player!==host)socket.serializeAttachment(player);return true;
+ }
  private millAction(a:Attachment,action:MillAction,now:number){
   const r=this.room,actor=this.millActor(a);if(!r||!actor||!action||typeof action!=='object')return false;
   const old=r.millQuest??newMillQuest(),next=applyMill(old,action,actor,now);if(next===old)return false;
@@ -395,7 +427,7 @@ export class GameRoom extends DurableObject<Env>{
   if(resume){const boost=new FruitSpeedBoost();boost.restore(resume.fruitBoost);boost.update(Math.max(0,(Date.now()-saved!.savedAt)/1000));resume.fruitBoost=boost.snapshot();}
   let device=deviceInfo(request.headers.get('User-Agent')??'');try{const raw=url.searchParams.get('device');if(raw&&raw.length<1024)device=sanitizeDevice(JSON.parse(raw));}catch{}
   const now=Date.now(),history:OnlineVisit={progress:newVisitProgress(),id:'online:'+crypto.randomUUID(),startedAt:now,activeMs:0,tick:now,lastWrite:now,startScore:(resume?.fruits??0)+achievementPoints(resume?.achievements??[])+(resume?.eventPoints??0)+(this.room?.festival?.players[id]?.bonus??0),seq:0,device};
-  const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);const attachment:Attachment={id,session:this.room!.id,name,seen:now,visible:true,variant,actor:resume,history};this.archive([this.historySnapshot(attachment)]);server.serializeAttachment(attachment);
+  const [client,server]=Object.values(new WebSocketPair());this.ctx.acceptWebSocket(server);const attachment:Attachment={id,session:this.room!.id,name,seen:now,visible:true,variant,actor:resume,crumbs:saved?.crumbs,history};this.archive([this.historySnapshot(attachment)]);server.serializeAttachment(attachment);
   this.persist();this.send(server,{type:'welcome',serverNow:Date.now(),protocolVersion:PROTOCOL,playerId:id,resume,room:this.room,players:this.players().map(s=>{const a=s.deserializeAttachment() as Attachment;return {id:a.id,actor:a.actor};})});
   this.broadcast({type:'presence',count:this.players().length});
   if(first)await this.ctx.storage.setAlarm(Date.now()+30000);
@@ -414,13 +446,13 @@ export class GameRoom extends DurableObject<Env>{
   if(a.id===r.host&&Array.isArray(m.pigeons)&&m.pigeons.length<=PIGEON_FLOCK_BATCH){
    const birds=new Map(r.pigeonFlock?.map(b=>[b.id,b]));pigeons=[];
    for(const c of m.pigeons)if(validPigeonCheckpoint(c)){
-    const bird=birds.get(c.id);if(!bird||c.bird.seed!==bird.seed||c.bird.friend||c.bird.followId&&c.bird.followId!==bird.playerId)continue;
+    const bird=birds.get(c.id);if(!bird||c.bird.seed!==bird.seed||c.bird.friend||c.bird.hunt||c.bird.crumbs||c.bird.followId&&c.bird.followId!==bird.playerId)continue;
     if(c.departed&&bird.dismissedAt!==undefined){r.pigeonFlock=r.pigeonFlock!.filter(b=>b.id!==bird.id);birds.delete(bird.id);this.pigeonDirty.delete(bird.id);this.ctx.waitUntil(this.ctx.storage.delete(`pigeon:${r.id}:${bird.id}`));flockChanged=true;continue;}
     if((c.departureY!==undefined||c.departed)&&bird.dismissedAt===undefined)continue;
     bird.checkpoint=c;pigeons.push(c);this.pigeonDirty.set(bird.id,bird);
    }
   }
-  if(validActor(m.actor)){actor=m.actor as ActorState;const earned=a.actor?.achievements??[];actor.achievements=actor.achievements.filter(id=>!['millQuest','centipede','flowers','numbers',...WILD_PIGEONS.map(pigeonFriendAchievement)].includes(id));for(const id of ['millQuest','centipede','flowers','numbers',...WILD_PIGEONS.map(pigeonFriendAchievement)])if(earned.includes(id))actor.achievements.push(id);actor.eventPoints=a.actor?.eventPoints??0;actor.variant=a.variant;actor.name=a.name??a.actor?.name??actor.name;if(actor.ride&&r.locks[actor.ride.key]!==a.id)delete actor.ride;reportedSize=actor.progress?.size??actor.s;if(a.adminSize!==undefined){if(Math.abs(reportedSize-a.adminSize)<.001||actor.progress?.speed===a.adminSize)delete a.adminSize;else{actor.s=a.adminSize;if(actor.progress){actor.progress.size=a.adminSize;actor.progress.speed=a.adminSize;}}}a.actor=actor;}
+  if(validActor(m.actor)){actor=m.actor as ActorState;if(a.crumbStarUntil){if(a.crumbStarUntil<=now)delete a.crumbStarUntil;else actor.star=Math.max(actor.star,(a.crumbStarUntil-now)/1000);}const earned=a.actor?.achievements??[];actor.achievements=actor.achievements.filter(id=>!['millQuest','centipede','flowers','numbers',...WILD_PIGEONS.map(pigeonFriendAchievement)].includes(id));for(const id of ['millQuest','centipede','flowers','numbers',...WILD_PIGEONS.map(pigeonFriendAchievement)])if(earned.includes(id))actor.achievements.push(id);actor.eventPoints=a.actor?.eventPoints??0;actor.variant=a.variant;actor.name=a.name??a.actor?.name??actor.name;if(actor.ride&&r.locks[actor.ride.key]!==a.id)delete actor.ride;reportedSize=actor.progress?.size??actor.s;if(a.adminSize!==undefined){if(Math.abs(reportedSize-a.adminSize)<.001||actor.progress?.speed===a.adminSize)delete a.adminSize;else{actor.s=a.adminSize;if(actor.progress){actor.progress.size=a.adminSize;actor.progress.speed=a.adminSize;}}}a.actor=actor;}
   if(actor?.location==='meta-knight-arena'){
    const position={x:actor.p[0],y:actor.p[1],z:actor.p[2]};constrainMetaKnightArena(position,actor.s,knightArenaSide(r.knightBattle,a.id));
    const push=cosmicPlayerPush(r.knightBattle,a.id,now),participant=r.knightBattle?.players[a.id];
@@ -429,9 +461,15 @@ export class GameRoom extends DurableObject<Env>{
    const waiting=r.knightBattle?.stage==='side-choice'?r.knightBattle.choice?.actors.find(p=>p.id===a.id):undefined;if(waiting){position.x=META_KNIGHT_ARENA.x+waiting.p[0];position.y=waiting.p[1];position.z=waiting.p[2];}
    const p:[number,number,number]=[position.x-META_KNIGHT_ARENA.x,position.y,position.z];if(!helperIsBoss(r.knightBattle,a.id)){constrainKnightBody(r.knightBattle,p,now,oldKnightPoint,actor.s);constrainKnightShield(r.knightBattle,p,oldKnightPoint);}constrainKnightOpponentBodies(r.knightBattle,p,oldKnightPoint,a.id);const helper=participant?.helper,locked=knightFighterFinale(r.knightBattle,a.id,now)?.p??knightDefeatPose(r.knightBattle,a.id,now)?.p??knightCosmicAlly(r.knightBattle,a.id,now)?.p??(helper&&helperPosition(helper,now));if(locked){p[0]=locked[0];p[1]=locked[1];p[2]=locked[2];}else if(participant?.side==='boss'&&participant.hp<=0&&oldKnightPoint){p[0]=oldKnightPoint[0];p[1]=oldKnightPoint[1];p[2]=oldKnightPoint[2];}actor.p=[p[0]+META_KNIGHT_ARENA.x,p[1],p[2]];
   }
-  if(a.id===r.host&&validWorld(m.world)){const next=m.world as WorldState;world=next;r.world=next;
-   for(const id of WILD_PIGEONS){const offering=breadOffering(r.bread,id);if(offering&&next[id])next[id]=beginPidgieFeeding(next[id]!,offering);}
-
+  if(a.id===r.host&&validWorld(m.world)){const previous=r.world,next=m.world as WorldState;world=next;r.world=next;
+   for(const id of WILD_PIGEONS){
+    const offering=breadOffering(r.bread,id);if(offering&&next[id])next[id]=beginPidgieFeeding(next[id]!,offering);
+    const bird=next[id],hunt=previous?.[id]?.hunt,receipt=r.wildChaseReceipts?.[id];
+    if(bird&&!bird.hunt&&(bird.phase==='takeoff'||bird.phase==='fly'||bird.phase==='landing')){
+     // The notice may arrive separately from its flight checkpoint, including after a host handoff.
+     if(hunt&&hunt.mode!=='nap'){const receipts=r.wildChaseReceipts??={};(receipts[id]??={}).escapePlayer=hunt.player;}
+    }else if(receipt){delete receipt.escapePlayer;}
+   }
   }
   this.flushPigeons();socket.serializeAttachment(a);
   if(a.actor&&!a.announced){a.announced=true;this.log(a,'зашёл на полянку.');}
@@ -441,7 +479,7 @@ export class GameRoom extends DurableObject<Env>{
   const deferContacts=hasChasers(r.centipede)&&!!a.actor&&now-(a.lastHit??0)>=PUSH_COOLDOWN_MS&&events.some(e=>e?.type==='hit');
   let changed=this.advanceMill(now);if(this.advanceBoss(now,a,!deferContacts))changed=true;if(this.advanceKnightChoices(now,a))changed=true;
   const oldBread=r.bread??newBread(),nextBread=advanceBread(oldBread,now,r.world?.mountainSteps);if(nextBread!==oldBread){r.bread=nextBread;changed=true;}
-  let flowersChanged=this.advanceFlowers(now,a),numbersChanged=this.advanceNumbers(now,a);
+  let flowersChanged=this.advanceFlowers(now,a),numbersChanged=this.advanceNumbers(now,a),chaseChanged=false;
   for(const e of events){
    if(!e||typeof e!=='object')continue;
    if(e.type==='seal'){
@@ -467,6 +505,7 @@ export class GameRoom extends DurableObject<Env>{
    }
    else if(e.type==='festival-star'&&r.festival){if(collectStar(r.festival,a.id,e.index,now))changed=true;}
    else if(e.type==='chat'&&a.actor&&now-(a.lastChat??0)>=700){const text=chatText(e.text);if(text){a.lastChat=now;this.log(a,text,true);}}
+   else if(e.type==='wild-chase'){if(this.wildChaseEvent(a,e,now))chaseChanged=true;}
    else if((e.type==='pidgie-scare'||e.type==='pidgie-interest')&&a.id===r.host){
     if(e.bird!==undefined&&!isWildPigeonId(e.bird))continue;
     const bird=e.bird??'pidgie';
@@ -518,6 +557,11 @@ export class GameRoom extends DurableObject<Env>{
     if(pushCentipede(r.centipede,this.bossActor(a)!,now)){this.advanceBoss(now,a,false);changed=true;continue;}
     if(branch>=0&&this.millAction(a,{kind:'push',index:branch},now)){changed=true;continue;}
     const actor=a.actor,q=actor.q,yaw=Math.atan2(2*(q[0]*q[2]+q[3]*q[1]),1-2*(q[0]*q[0]+q[1]*q[1]));
+    if(KIRBY_VARIANTS[a.variant]?.[0]===KHLEBUSHEK&&!pigeonShelter(actor.state,actor.progress?.ground??0,!!actor.ride||Object.values(r.locks).includes(a.id))){
+     const birds=WILD_PIGEONS.flatMap(id=>{const state=r.world?.[id];return state&&pidgieChasePushable(state)?[{id,p:state.p,s:1}]:[];});
+     const bird=wildPigeonPushTarget(actor.p,yaw,actor.s,birds);
+     if(bird){const host=this.players().find(s=>(s.deserializeAttachment() as Attachment).id===r.host);if(host)this.send(host,{type:'wild-pigeon-push',bird,playerId:a.id,dx:Math.sin(yaw),dz:Math.cos(yaw)});continue;}
+    }
     const humans=this.players().map(s=>s.deserializeAttachment() as Attachment).filter(p=>p.id!==a.id&&p.actor).map(p=>({id:p.id,...p.actor!}));
     const targets=[...humans,...(r.world?.npcs??[]).map((n,i)=>({id:'npc:'+i,...n}))];
     const target=pushTarget(actor.p,yaw,actor.s,targets);if(target)this.broadcast({type:'hit',id:a.id,actor,target:target.id});
@@ -542,7 +586,7 @@ export class GameRoom extends DurableObject<Env>{
   if(this.advanceKnightChoices(now,a))changed=true;
   if(this.advanceKnight(now,a))changed=true;
   delete a.room;socket.serializeAttachment(a);
-  if(changed||flockChanged)this.changed();else if(world||r.festival||flowersChanged||numbersChanged)this.persist();
+  if(changed||flockChanged)this.changed();else if(world||r.festival||flowersChanged||numbersChanged||chaseChanged)this.persist();
   if(flowersChanged)this.broadcast({type:'flower-game',game:r.flowerGame});
   if(numbersChanged)this.broadcast({type:'number-game',game:r.numberGame});
   const chasers=r.centipede&&now-this.chaseSentAt>=CHASERS.snapshotMs?chaseSnapshot(r.centipede):undefined;
@@ -567,7 +611,7 @@ export class GameRoom extends DurableObject<Env>{
    const actor=structuredClone(a.actor);actor.s=actor.progress?.size??actor.s;
    actor.p[1]=actor.ride?0:actor.progress?.ground??0;actor.state='Idle';actor.pose=[];delete actor.ride;delete actor.fit;
    // Only write on departure; ordinary movement continues using the existing frames.
-   await this.ctx.storage.put(`player:${r.id}:${playerNameKey(a.name??actor.name)}`,{id:a.id,actor,savedAt:Date.now()} satisfies DepartedPlayer);
+   await this.ctx.storage.put(`player:${r.id}:${playerNameKey(a.name??actor.name)}`,{id:a.id,actor,savedAt:Date.now(),crumbs:a.crumbs} satisfies DepartedPlayer);
   }
   for(const key of Object.keys(r.locks))if(r.locks[key]===a.id)delete r.locks[key];
   if(holdsBread(r.bread,a.id))this.breadAction(a,{kind:'drop'},Date.now());

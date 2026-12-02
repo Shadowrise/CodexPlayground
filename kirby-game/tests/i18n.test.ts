@@ -11,7 +11,7 @@ test('Russian Meta Knight labels share one spelling while character IDs and play
  assert(KIRBY_VARIANTS.some(variant=>variant[0]==='Meta Knight'));
  setLocale('en');assert.equal(t('Meta Knight'),'Meta Knight');setLocale('bg');assert.equal(t('Meta Knight'),'Meta Knight');setLocale('ru');
 });
-import {pidgieScareLog,pidgieInterestLog,pidgieFriendLog,metaKnightSealLogs} from '../src/world-log';
+import {pidgieScareLog,pidgieInterestLog,pidgieFriendLog,pigeonChaseLog,metaKnightSealLogs} from '../src/world-log';
 
 test('shared badge and portal announcements translate and preserve collector names',()=>{
  const entries=metaKnightSealLogs('Радуга $&',3);
@@ -26,6 +26,13 @@ import {sortedTasks,TASK_NAMES} from '../src/tasks';
 import {SCORE_ACTIONS,type ScoreAction} from '../src/score';
 
 afterEach(()=>setLocale('ru'));
+
+test('a pigeon that loses lunch in a chase has a localized name and punchline',()=>{
+ const {text}=pigeonChaseLog('kurlyk','escape');
+ assert.equal(text,'Курлык упустил обед. Кто приделал булочке ножки?!');
+ setLocale('en');assert.equal(t(text),'Coo King missed lunch. Who gave that bun legs?!');
+ setLocale('bg');assert.equal(t(text),'Гуругурко изпусна обяда си. Кой сложи крачета на тази питка?!');
+});
 test('saved choice wins; regional browser preferences are detected, otherwise English',()=>{
  assert.equal(detectLocale('bg',['ru-RU','en-US']),'bg');
  assert.equal(detectLocale(null,['en-US','en','ru-RU','ru']),'en');

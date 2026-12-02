@@ -153,6 +153,18 @@ test('boss start is queued once until acknowledgement and an empty-arena deadlin
  assert.equal(messages.length,2);assert.deepEqual(messages[1].events,[{type:'centipede-step'}]);
 });
 
+test('an immediate escape retains both the start of the chase and the takeoff checkpoint',()=>{
+ const session=new NetworkSession();session.id='host';session.peerCount=1;
+ session.room={id:'test',host:'host',epoch:0,fruits:[],starAt:0,mill:false,locks:{}};
+ const messages:any[]=[];(session as any).socket={readyState:1,bufferedAmount:0,send:(s:string)=>messages.push(JSON.parse(s))};
+ const actor={p:[0,0,0],q:[0,0,0,1],s:1,state:'Idle',pose:[],fruits:0,achievements:[],name:'Test',variant:0,star:0};
+ const notice={type:'wild-chase',bird:'pidgie',playerId:'host'} as const;
+ session.event({...notice,action:'start'});session.tick(.016,actor,()=>({pidgie:{phase:'chase'}} as any));
+ session.event({...notice,action:'escape'});session.tick(.1,actor,()=>({pidgie:{phase:'takeoff'}} as any));
+ assert.deepEqual(messages.map(m=>[m.events[0].action,m.world.pidgie.phase]),[['start','chase'],['escape','takeoff']]);
+ assert(messages.every(m=>m.events[0].notice.length===36));
+});
+
 test('a stationary player wakes only active pursuit at five frames a second',()=>{
  const session=new NetworkSession();session.id='host';session.peerCount=1;
  session.room={id:'test',host:'host',epoch:0,fruits:[],starAt:0,mill:false,locks:{},centipede:{startedAt:Date.now(),stageAt:Date.now(),stage:'gather',cycle:1,hits:3,trail:[],from:[140,-45],control:[140,-45],to:[140,-45],players:{}}};

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {KHLEBUSHEK_BED_ORIGIN,KHLEBUSHEK_QUILT_HEIGHT} from './khlebushek-bed-profile';
 
 export const BED_REST={y:1.58,z:.4,pitch:-Math.PI*.38};
 export const BED_MATTRESS_Y=1.1;
@@ -6,13 +7,15 @@ export const BED_MATTRESS_Y=1.1;
 export const BED_PIGEON_REST={y:1.03,z:-.65,pitch:0,yaw:Math.PI};
 /** Sleep reclines around the knight's own torso pivot; its support plane is Y=.33. */
 export const BED_META_KNIGHT_REST={y:BED_MATTRESS_Y-.33,z:-.65,pitch:0};
+export const BED_KHLEBUSHEK_REST=KHLEBUSHEK_BED_ORIGIN;
 // Beyond the bottom lip, so even the breathing pose keeps the mouth uncovered.
 export const BED_COVER_FOLD=(1.15+.065)/2.05;
 // The exposed pillow end leaves the folded head, eyes and beak visible.
 export const BED_PIGEON_COVER_FOLD=(1.15-.75)/2.05;
 // Keep his visor, gauntlets and held sword beyond the edge of the blanket.
 export const BED_META_KNIGHT_COVER_FOLD=BED_COVER_FOLD;
-export type BedQuiltProfile='kirby'|'pigeon'|'meta-knight';
+export const BED_KHLEBUSHEK_COVER_FOLD=(1.15-.44)/2.05;
+export type BedQuiltProfile='kirby'|'pigeon'|'meta-knight'|'khlebushek';
 const PROFILE_ROWS=64,PROFILE_STEP=2.65/PROFILE_ROWS;
 
 /** Upper surface of a reclining ellipsoid in bed coordinates. */
@@ -37,10 +40,13 @@ export class BedQuilt extends T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
   private readonly resting=new Float32Array(25*(PROFILE_ROWS+1));
   private readonly pigeonResting=new Float32Array(25*(PROFILE_ROWS+1));
   private readonly metaKnightResting=new Float32Array(25*(PROFILE_ROWS+1));
+  private readonly khlebushekResting=new Float32Array(KHLEBUSHEK_QUILT_HEIGHT);
   private lift=-1;
   private fold=-1;
   private profile:BedQuiltProfile='kirby';
   private size=1;
+  private tug=0;
+  private aside=0;
   constructor(){
     const geometry=new T.PlaneGeometry(1,1,24,24);
     geometry.rotateX(-Math.PI/2);
@@ -84,7 +90,7 @@ export class BedQuilt extends T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
     // Steep, continuous skirts bridge the silhouette to the mattress instead of
     // leaving a tent-shaped air gap. This is initialization work, not cloth physics.
     const dx=3.9/24,slope=2.8,diagonal=Math.hypot(dx,PROFILE_STEP)*slope;
-    for(const profile of [this.resting,this.pigeonResting,this.metaKnightResting])for(const reverse of [false,true])for(let j=0;j<profile.length;j++){
+    for(const profile of [this.resting,this.pigeonResting,this.metaKnightResting,this.khlebushekResting])for(const reverse of [false,true])for(let j=0;j<profile.length;j++){
       const index=reverse?profile.length-1-j:j,row=Math.floor(index/25),col=index%25,sign=reverse?1:-1;
       let height=profile[index];
       if(col+sign>=0&&col+sign<25)height=Math.max(height,profile[index+sign]-dx*slope);
@@ -97,24 +103,29 @@ export class BedQuilt extends T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
     this.setPose(0,0);
     geometry.boundingSphere=new T.Sphere(new T.Vector3(0,1.9,0),4);
   }
-  setPose(lift:number,fold:number,profile:BedQuiltProfile='kirby',size=1){
-    if(this.lift===lift&&this.fold===fold&&this.profile===profile&&this.size===size)return;
-    this.lift=lift;this.fold=fold;this.profile=profile;this.size=size;
-    const envelope=profile==='meta-knight'?this.metaKnightResting:profile==='pigeon'?this.pigeonResting:this.resting;
-    const rest=profile==='meta-knight'?BED_META_KNIGHT_REST:profile==='pigeon'?BED_PIGEON_REST:BED_REST,scale=T.MathUtils.lerp(1,size,lift);
+  setPose(lift:number,fold:number,profile:BedQuiltProfile='kirby',size=1,tug=0,aside=0){
+    if(this.lift===lift&&this.fold===fold&&this.profile===profile&&this.size===size&&this.tug===tug&&this.aside===aside)return;
+    this.lift=lift;this.fold=fold;this.profile=profile;this.size=size;this.tug=tug;this.aside=aside;
+    const envelope=profile==='khlebushek'?this.khlebushekResting:profile==='meta-knight'?this.metaKnightResting:profile==='pigeon'?this.pigeonResting:this.resting;
+    const rest=profile==='khlebushek'?BED_KHLEBUSHEK_REST:profile==='meta-knight'?BED_META_KNIGHT_REST:profile==='pigeon'?BED_PIGEON_REST:BED_REST,scale=T.MathUtils.lerp(1,size,lift);
     const positions=this.geometry.getAttribute('position'),uv=this.geometry.getAttribute('uv');
     const top=T.MathUtils.lerp(-1.15,.9,fold);
+    const gathering=profile==='khlebushek'?T.MathUtils.smoothstep(fold,.55,1):0;
     for(let i=0;i<positions.count;i++){
-      const u=uv.getX(i),v=1-uv.getY(i),x=(u-.5)*3.9,z=T.MathUtils.lerp(top,1.5,v);
+      const u=uv.getX(i),v=1-uv.getY(i),x=(u-.5)*3.9;
+      const grip=tug?(1-T.MathUtils.smoothstep(Math.abs(Math.abs(x)-1),0,.41))*(1-v)**3*tug:0;
+      const z=T.MathUtils.lerp(top,1.5,v)-.11*grip;
       // Keep the skirts on the full mattress, concentrating the inner grid on
       // the smaller body so its curved silhouette still has enough vertices.
-      const clothX=x*T.MathUtils.lerp(scale,1,T.MathUtils.smoothstep(Math.abs(x),1.625,1.95));
+      const spreadX=x*T.MathUtils.lerp(scale,1,T.MathUtils.smoothstep(Math.abs(x),1.625,1.95));
+      const clothX=T.MathUtils.lerp(spreadX,1.19+.24*x,aside);
       const clothZ=T.MathUtils.lerp(rest.z+(z-rest.z)*scale,z,T.MathUtils.smoothstep(v,.9,1));
       const sides=T.MathUtils.smoothstep(Math.abs(clothX),1.76,1.95);
       const row=T.MathUtils.clamp((z+1.15)/PROFILE_STEP,0,PROFILE_ROWS),lo=Math.min(PROFILE_ROWS-1,Math.floor(row)),col=i%25;
       const resting=T.MathUtils.lerp(envelope[lo*25+col],envelope[(lo+1)*25+col],row-lo);
       const wrinkles=.008*Math.sin(u*Math.PI*12)*Math.sin(v*Math.PI)*lift*size;
-      positions.setXYZ(i,clothX,1.16-.37*sides+lift*(resting-1.16)*size+wrinkles,clothZ);
+      const ridge=gathering?.13*gathering*Math.sin(Math.PI*T.MathUtils.clamp(v/.49,0,1))*(1-.5*sides):0;
+      positions.setXYZ(i,clothX,1.16-.37*sides+lift*(resting-1.16)*size+wrinkles+ridge+.09*grip,clothZ);
     }
     positions.needsUpdate=true;this.geometry.computeVertexNormals();
   }

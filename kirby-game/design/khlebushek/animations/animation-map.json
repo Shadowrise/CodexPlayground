@@ -1,0 +1,436 @@
+{
+  "date": "2026-11-29",
+  "namedActions": 32,
+  "overlays": 2,
+  "frames": 102,
+  "sheets": [
+    {
+      "file": "01-ground-movement.png",
+      "title": "МЯКИШ · ДВИЖЕНИЕ",
+      "rows": [
+        {
+          "id": "Idle",
+          "label": "Покой",
+          "source": "public/models/kirby-animated.glb",
+          "status": "active",
+          "frames": [
+            "Опора и выдох",
+            "Мягкий вдох и моргание",
+            "Возврат к спокойной стойке"
+          ]
+        },
+        {
+          "id": "Walk",
+          "label": "Шаг",
+          "source": "public/models/kirby-animated.glb; src/npcs.ts",
+          "status": "active",
+          "frames": [
+            "Первый контакт стопы",
+            "Пронос второй ноги",
+            "Следующий шаг"
+          ]
+        },
+        {
+          "id": "Run",
+          "label": "Бег",
+          "source": "public/models/kirby-animated.glb; src/controller.ts",
+          "status": "active",
+          "frames": [
+            "Сжатие на опоре",
+            "Фаза полёта",
+            "Приземление и отскок"
+          ]
+        },
+        {
+          "id": "WalkBackward",
+          "label": "Шаг назад",
+          "source": "public/models/kirby-animated.glb",
+          "status": "active",
+          "frames": [
+            "Осторожный шаг назад",
+            "Перенос веса",
+            "Следующий шаг назад"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "02-turns-and-air.png",
+      "title": "МЯКИШ · ПОВОРОТЫ И ВОЗДУХ",
+      "rows": [
+        {
+          "id": "RotateLeft",
+          "label": "Поворот влево",
+          "source": "public/models/kirby-animated.glb",
+          "status": "active",
+          "frames": [
+            "Стойка перед поворотом",
+            "Переступание влево",
+            "Новый курс"
+          ]
+        },
+        {
+          "id": "RotateRight",
+          "label": "Поворот вправо",
+          "source": "public/models/kirby-animated.glb",
+          "status": "active",
+          "frames": [
+            "Стойка перед поворотом",
+            "Переступание вправо",
+            "Новый курс"
+          ]
+        },
+        {
+          "id": "Jump",
+          "label": "Прыжок",
+          "source": "public/models/kirby-animated.glb; src/flight.ts",
+          "status": "active",
+          "frames": [
+            "Подсед перед прыжком",
+            "Верхняя точка",
+            "Мягкое приземление"
+          ]
+        },
+        {
+          "id": "Fly",
+          "label": "Полёт",
+          "source": "src/flight.ts",
+          "status": "active",
+          "frames": [
+            "Лапки подняты",
+            "Гребок лапками вниз",
+            "Лапки снова вверх"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "03-actions.png",
+      "title": "МЯКИШ · АКТИВНЫЕ ДЕЙСТВИЯ",
+      "rows": [
+        {
+          "id": "Swim",
+          "label": "Плавание",
+          "source": "src/flight.ts; src/ponds.ts",
+          "status": "active",
+          "frames": [
+            "Лапки впереди",
+            "Гребок и толчок стопами",
+            "Возврат в начало цикла"
+          ]
+        },
+        {
+          "id": "Dash",
+          "label": "Рывок",
+          "source": "src/controller.ts; src/kirby-dash-motion.ts",
+          "status": "active",
+          "frames": [
+            "Подготовка рывка",
+            "Наклон и ускорение",
+            "Торможение и выравнивание"
+          ]
+        },
+        {
+          "id": "Push",
+          "label": "Толчок",
+          "source": "src/push-motion.ts",
+          "status": "active",
+          "frames": [
+            "Короткий замах двумя лапками",
+            "Толчок вперёд",
+            "Возврат лапок"
+          ]
+        },
+        {
+          "id": "Roll",
+          "label": "Кувырок",
+          "source": "src/push-motion.ts",
+          "status": "active",
+          "frames": [
+            "Потеря равновесия",
+            "Переворот вверх ногами",
+            "Возврат на стопы"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "04-emotions.png",
+      "title": "МЯКИШ · ЭМОЦИИ",
+      "rows": [
+        {
+          "id": "Hello",
+          "label": "Привет",
+          "source": "src/emotes.ts",
+          "status": "active",
+          "frames": [
+            "Подготовка приветствия",
+            "Взмах правой лапкой",
+            "Обратный взмах и приземление"
+          ]
+        },
+        {
+          "id": "Joy",
+          "label": "Радость",
+          "source": "src/emotes.ts",
+          "status": "active",
+          "frames": [
+            "Подсед от восторга",
+            "Подскок с двумя лапками вверх",
+            "Мягкое приземление"
+          ]
+        },
+        {
+          "id": "Fear",
+          "label": "Испуг",
+          "source": "src/emotes.ts",
+          "status": "active",
+          "frames": [
+            "Замечает неожиданность",
+            "Отскакивает назад",
+            "Мелко дрожит после приземления"
+          ]
+        },
+        {
+          "id": "Anger",
+          "label": "Сердится",
+          "source": "src/emotes.ts",
+          "status": "active",
+          "frames": [
+            "Надувается и поднимает стопу",
+            "Топает первой стопой",
+            "Топает второй стопой"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "05-rest.png",
+      "title": "МЯКИШ · ОТДЫХ",
+      "rows": [
+        {
+          "id": "Sad",
+          "label": "Грусть",
+          "source": "src/emotes.ts",
+          "status": "active",
+          "frames": [
+            "Опускает взгляд",
+            "Сутулится и вздыхает",
+            "Осторожно смотрит вверх"
+          ]
+        },
+        {
+          "id": "Sitting",
+          "label": "Сидит на лавочке",
+          "source": "src/benches.ts",
+          "status": "active",
+          "frames": [
+            "Опускается на лавочку",
+            "Сидит, вытянув стопы",
+            "Слегка покачивает стопами"
+          ]
+        },
+        {
+          "id": "Sleep",
+          "label": "Сон",
+          "source": "src/kirby-home.ts",
+          "status": "active",
+          "frames": [
+            "Устраивается и закрывает глаза",
+            "Сонный вдох",
+            "Сонный выдох"
+          ]
+        },
+        {
+          "id": "Wake",
+          "label": "Пробуждение",
+          "source": "src/kirby-home.ts",
+          "status": "active",
+          "frames": [
+            "Открывает глаза",
+            "Зевает и потягивается",
+            "Встаёт рядом с кроватью"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "06-treehouse.png",
+      "title": "МЯКИШ · ДОМИК НА ДЕРЕВЕ",
+      "rows": [
+        {
+          "id": "Climb",
+          "label": "Лестница",
+          "source": "src/treehouse.ts",
+          "status": "active",
+          "frames": [
+            "Первая диагональная пара лапок",
+            "Перенос веса на ступеньку",
+            "Вторая диагональная пара"
+          ]
+        },
+        {
+          "id": "Lookout",
+          "label": "Смотровая площадка",
+          "source": "src/treehouse.ts",
+          "status": "active",
+          "frames": [
+            "Смотрит в одну сторону",
+            "Спокойно смотрит вперёд",
+            "Переводит взгляд в другую сторону"
+          ]
+        },
+        {
+          "id": "Swing",
+          "label": "Качели",
+          "source": "src/treehouse.ts",
+          "status": "active",
+          "frames": [
+            "Задняя крайняя точка",
+            "Проход через нижнюю точку",
+            "Передняя крайняя точка"
+          ]
+        },
+        {
+          "id": "LeafDive",
+          "label": "Прыжок в листья",
+          "source": "src/treehouse.ts",
+          "status": "active",
+          "frames": [
+            "Отталкивание с площадки",
+            "Полёт над листьями",
+            "Приземление с разлётом листьев"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "07-rides.png",
+      "title": "МЯКИШ · ПОКАТУШКИ",
+      "rows": [
+        {
+          "id": "Cart",
+          "label": "Вагонетка",
+          "source": "src/coaster.ts",
+          "status": "active",
+          "frames": [
+            "Сидит в вагонетке",
+            "Наклон вместе с вагонеткой",
+            "Выравнивание и мягкий отскок"
+          ]
+        },
+        {
+          "id": "Boat",
+          "label": "Лодочка",
+          "source": "src/river-boats.ts",
+          "status": "active",
+          "frames": [
+            "Сидит в лодочке",
+            "Лодка наклоняется в одну сторону",
+            "Лодка наклоняется в другую сторону"
+          ]
+        },
+        {
+          "id": "Balloon",
+          "label": "Воздушный шар",
+          "source": "src/balloons.ts",
+          "status": "active",
+          "frames": [
+            "Стоит в корзине шара",
+            "Покачивание влево",
+            "Покачивание вправо"
+          ]
+        },
+        {
+          "id": "FireflyRide",
+          "label": "Верхом на светлячке",
+          "source": "src/night-fireflies.ts",
+          "status": "active",
+          "frames": [
+            "Сидит верхом на светлячке",
+            "Наклон при наборе высоты",
+            "Выравнивание после подъёма"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "08-jump-eat-and-archive.png",
+      "title": "МЯКИШ · ПРЫЖКИ И ДЕЙСТВИЯ",
+      "rows": [
+        {
+          "id": "Trampoline",
+          "label": "Батут",
+          "source": "src/maze-trampoline.ts; src/sky-trail.ts; src/mountain-recovery.ts",
+          "status": "active",
+          "frames": [
+            "Продавливает батут",
+            "Вылетает вверх",
+            "Приземляется с мягким сжатием"
+          ]
+        },
+        {
+          "id": "Eat",
+          "label": "Ест фрукт",
+          "source": "public/models/kirby-animated.glb; src/fruit-eating.ts",
+          "status": "active",
+          "frames": [
+            "Втягивает фрукт",
+            "Глотает, надув щёки",
+            "Довольно моргает после еды"
+          ]
+        },
+        {
+          "id": "Attack",
+          "label": "Архив: атака",
+          "source": "public/models/kirby-animated.glb; src/controller.ts:199",
+          "status": "archive",
+          "frames": [
+            "Замах одной лапкой",
+            "Одиночный удар вперёд",
+            "Возврат в стойку"
+          ]
+        },
+        {
+          "id": "Death",
+          "label": "Архив: падение",
+          "source": "public/models/kirby-animated.glb; src/npcs.ts",
+          "status": "archive",
+          "frames": [
+            "Теряет равновесие",
+            "Мягко падает на спину",
+            "Лежит с закрытыми глазами"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "09-overlays.png",
+      "title": "МЯКИШ · ДОПОЛНИТЕЛЬНЫЕ ПОЗЫ",
+      "rows": [
+        {
+          "id": "CarryBread",
+          "label": "Несёт хлеб",
+          "source": "src/bread.ts",
+          "status": "overlay",
+          "frames": [
+            "Держит ломтик правой лапкой",
+            "Первый шаг с ровной несущей лапкой",
+            "Следующий шаг, ломтик остаётся на месте"
+          ]
+        },
+        {
+          "id": "DuelDazed",
+          "label": "Оглушение на арене",
+          "source": "src/duel-dazed-pose.ts",
+          "status": "overlay",
+          "frames": [
+            "Сидит со спиральками в глазах",
+            "Покачивается влево",
+            "Покачивается вправо"
+          ]
+        }
+      ]
+    }
+  ]
+}

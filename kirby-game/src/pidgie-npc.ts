@@ -1,12 +1,13 @@
 import * as T from 'three';
 import {clonePigeon} from './pigeon-appearance';
-import {wildPigeonName,type WildPigeonId} from './wild-pigeons';
+import {WILD_PIGEONS,wildPigeonName,type WildPigeonId} from './wild-pigeons';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import type {NpcConstraint} from './npcs';
 import {constrainToMeadow,insideMeadow,worldLimit} from './world-bounds';
 import {pigeonGaitRate} from './pigeon-locomotion';
+import {PLAYER_KNIGHT_DASH} from './meta-knight-player-dash';
 import {PIGEON_CLIP_BY_NAME} from './pigeon-clips';
-import {PIDGIE_CLIPS,PIDGIE_FOLLOW_DISTANCE,PIDGIE_FOLLOW_REACTION_SECONDS,PIDGIE_FOLLOW_MAX_SPEED,PIDGIE_PECK_REACH,beginPidgieFeeding,validPidgieState,type PidgieState,type PidgieClip,type PidgiePoint} from './pidgie-state';
+import {PIDGIE_CLIPS,WILD_PIDGIE_CLIPS,PIDGIE_FOLLOW_DISTANCE,PIDGIE_FOLLOW_REACTION_SECONDS,PIDGIE_FOLLOW_MAX_SPEED,PIDGIE_PECK_REACH,PIDGIE_CRUMB_LAND_SECONDS,beginPidgieFeeding,pidgieChasePushable,validPidgieState,type PidgieState,type PidgieClip,type PidgiePoint,type PidgieHunt,type PidgieCrumbs} from './pidgie-state';
 import type {BreadOffering} from './bread-state';
 import {pidgieFollowPath} from './pidgie-path';
 
@@ -15,13 +16,14 @@ export const PIDGIE_REFUGE_RADIUS=8;
 export const PIDGIE_FLIGHT_DISTANCE=60;
 const FEAR_SECONDS=.9,STEP=.05,WALK_SPEED=.95;
 const FOLLOW_BAND=.45,FOLLOW_START_BAND=.85,FOLLOW_RUN_SPEED=6.5;
+const noBystanders:readonly T.Vector3[]=[];
 const wrap=(angle:number)=>Math.atan2(Math.sin(angle),Math.cos(angle));
 const smooth=(u:number)=>{const v=T.MathUtils.clamp(u,0,1);return v*v*(3-2*v);};
 const xz=(p:T.Vector3):PidgiePoint=>[p.x,p.z];
 const distance=(a:PidgiePoint,b:PidgiePoint)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-const copyState=(s:PidgieState):PidgieState=>({...s,p:[...s.p],refuge:[...s.refuge],target:[...s.target],origin:[...s.origin],destination:[...s.destination],...(s.friend?{friend:structuredClone(s.friend)}:{})});
+const copyState=(s:PidgieState):PidgieState=>({...s,p:[...s.p],refuge:[...s.refuge],target:[...s.target],origin:[...s.origin],destination:[...s.destination],...(s.friend?{friend:structuredClone(s.friend)}:{}),...(s.hunt?{hunt:structuredClone(s.hunt)}:{}),...(s.crumbs?{crumbs:structuredClone(s.crumbs)}:{})});
 
-export type PidgiePlayer={id:string;position:T.Vector3;hasBread:boolean;isPigeon?:boolean;points?:number};
+export type PidgiePlayer={id:string;position:T.Vector3;hasBread:boolean;isPigeon?:boolean;points?:number;isKhlebushek?:boolean;sheltered?:boolean;rolling?:boolean;size?:number};
 export type PidgieNpcOptions={
  kind?:WildPigeonId;
  /** Admin birds arrive from the sky and use the same ground pursuit. */
@@ -39,6 +41,12 @@ export type PidgieNpcOptions={
  /** Fires once on the authoritative update, with the player that caused the scare. */
  onScare?:(person:T.Vector3)=>void;
  onInterest?:(person:T.Vector3)=>void;
+ onChaseStart?:(playerId:string)=>void;
+ onChaseEscape?:(playerId:string)=>void;
+ playerInArena?:(playerId:string)=>boolean;
+ onChaseHit?:(playerId:string,dx:number,dz:number,burst:number)=>boolean|void;
+ onCrumbPickup?:(playerId:string,burst:number,index:number)=>void;
+ onChaseFull?:(playerId:string)=>void;
 };
 
 /** A separate, elusive ambient bird: never enters the fourteen Kirby NPCs. */
@@ -54,6 +62,17 @@ export class PidgieNpc {
  private followRoute:PidgiePoint[]=[];
  private followRoutePlayer?:PidgiePoint;
  private followRetry=0;
+ private chaseGoal=new T.Vector3();
+ private chaseStep=new T.Vector3();
+ private routeGoal=new T.Vector3();
+ private routeTarget=new T.Vector3();
+ private routeStep=new T.Vector3();
+ private probe=new T.Vector3();
+ private probePrevious=new T.Vector3();
+ private probeConstrained=new T.Vector3();
+ private chaseSide:number;
+ get crumbBatch(){return (this.remote??this.data).crumbs;}
+ get chasePushable(){return pidgieChasePushable(this.remote??this.data);}
  get state(){return this.data.clip;}
  get phase(){return this.data.phase;}
  get fearCount(){return this.data.fearCount;}
@@ -61,11 +80,18 @@ export class PidgieNpc {
 
  constructor(template:Pick<GLTF,'scene'|'animations'>,options:PidgieNpcOptions){
   this.options=options;this.model=options.clockOnly?new T.Group():clonePigeon(template.scene);
+  this.chaseSide=WILD_PIGEONS.indexOf(options.kind??'pidgie')*Math.PI*2/5;
   this.actor.name=`Дикий ${wildPigeonName(options.kind??'pidgie')}`;this.actor.userData.elusivePidgie=true;this.actor.userData.wildPigeon=options.kind??'pidgie';this.actor.add(this.model);
   this.mixer=new T.AnimationMixer(this.model);
-  for(const name of PIDGIE_CLIPS){
+  for(const name of options.summoned?PIDGIE_CLIPS:WILD_PIDGIE_CLIPS){
    const source=template.animations.find(clip=>clip.name===name);if(!source)throw new Error(`Пиджи: отсутствует анимация ${name}`);
-   this.actions.set(name,this.mixer.clipAction(options.clockOnly?new T.AnimationClip(name,source.duration,[]):options.summoned?source:source.clone()));
+   const clip=options.clockOnly?new T.AnimationClip(name,source.duration,[]):options.summoned?source:source.clone();
+   if(name==='Sitting'&&!options.clockOnly){
+    // A wild bird sits for its nap. Keep its seated breathing, with the lids from its sleeping pose.
+    const sleep=template.animations.find(action=>action.name==='Sleep');
+    clip.tracks=clip.tracks.map(track=>/^(Left|Right)_eyelid\./.test(track.name)?sleep?.tracks.find(lid=>lid.name===track.name)??track:track);
+   }
+   this.actions.set(name,this.mixer.clipAction(clip));
   }
   const seed=options.seed===undefined?(Math.random()*0x100000000)>>>0:options.seed>>>0;
   this.data={phase:'hidden',p:[0,0,0],yaw:0,elapsed:0,refuge:[0,0],target:[0,0],origin:[0,0],destination:[0,0],walkTimer:0,pause:0,cooldown:0,height:26,flightDuration:0,turnStart:0,turnTarget:0,clip:'Idle',clipTime:0,seed,fearCount:0};
@@ -102,7 +128,8 @@ export class PidgieNpc {
   if(this.data.clip===name&&this.active&&!reset)return;
   const next=this.actions.get(name)!;next.reset().setEffectiveWeight(1).setEffectiveTimeScale(name==='Fear'?1.15:1);
   const loop=PIGEON_CLIP_BY_NAME[name].loop;next.setLoop(loop?T.LoopRepeat:T.LoopOnce,loop?Infinity:1);next.clampWhenFinished=!loop;
-  next.time=time;next.fadeIn(.13).play();if(this.active!==next)this.active?.fadeOut(.13);
+  const fade=(name==='Sitting'||this.active?.getClip().name==='Sitting') ? .36 : .13;
+  next.time=time;next.fadeIn(fade).play();if(this.active!==next)this.active?.fadeOut(fade);
   this.active=next;this.data.clip=name;this.data.clipTime=time;
  }
  private syncPosition(){this.data.p=this.actor.position.toArray() as [number,number,number];this.data.clipTime=this.active?.time??0;}
@@ -204,31 +231,36 @@ export class PidgieNpc {
   // bursts whenever the player takes a step or the network pose shifts.
   this.data.elapsed=Math.min(PIDGIE_FOLLOW_REACTION_SECONDS,this.data.elapsed+dt);
   if(this.data.elapsed<PIDGIE_FOLLOW_REACTION_SECONDS-1e-8){this.data.target=xz(from);facePlayer();stand();return;}
-  const away=d>1e-6?new T.Vector3(dx/d,0,dz/d):new T.Vector3(Math.sin(this.data.yaw),0,Math.cos(this.data.yaw));
-  const goal=center.clone().setY(0).addScaledVector(away,followDistance);
+  const speed=Math.min(PIDGIE_FOLLOW_MAX_SPEED,Math.max(FOLLOW_RUN_SPEED,Math.abs(gap)*12));
+  this.walkToward(dt,center,player.position,followDistance,speed,people,constrain);
+ }
+
+ private walkToward(dt:number,center:T.Vector3,ignore:T.Vector3,followDistance:number,speed:number,people:readonly T.Vector3[],constrain?:NpcConstraint){
+  const from=this.actor.position,dx=from.x-center.x,dz=from.z-center.z,d=Math.hypot(dx,dz);
+  const goal=this.routeGoal.set(center.x+(d>1e-6?dx/d:Math.sin(this.data.yaw))*followDistance,0,center.z+(d>1e-6?dz/d:Math.cos(this.data.yaw))*followDistance);
   const clear=(a:PidgiePoint,b:PidgiePoint)=>{
-   let previous=new T.Vector3(a[0],0,a[1]);const count=Math.max(1,Math.ceil(distance(a,b)/.35));
+   const previous=this.probePrevious.set(a[0],0,a[1]);const count=Math.max(1,Math.ceil(distance(a,b)/.35));
    for(let i=1;i<=count;i++){
-    const point=new T.Vector3(T.MathUtils.lerp(a[0],b[0],i/count),0,T.MathUtils.lerp(a[1],b[1],i/count));
-    if(!this.walkable(xz(point)))return false;
-    const constrained=point.clone();constrain?.(constrained,this.actor.scale.x,previous);
+    const point=this.probe.set(T.MathUtils.lerp(a[0],b[0],i/count),0,T.MathUtils.lerp(a[1],b[1],i/count));
+    if(!insideMeadow(point,this.actor.scale.x)||!(this.options.walkGround??this.options.safeGround)(point.x,point.z))return false;
+    const constrained=this.probeConstrained.copy(point);constrain?.(constrained,this.actor.scale.x,previous);
     if(!(Math.hypot(constrained.x-point.x,constrained.z-point.z)<=1e-5))return false;
-    if(people.some(other=>other!==player.position&&point.distanceTo(other)<Math.min(3,previous.distanceTo(other))-1e-6))return false;
-    previous=point;
+    if(people.some(other=>other!==ignore&&point.distanceTo(other)<Math.min(3,previous.distanceTo(other))-1e-6))return false;
+    previous.copy(point);
    }
    return true;
   };
-  if(this.followRoutePlayer&&distance(this.followRoutePlayer,xz(player.position))>3){this.followRoute=[];this.followRetry=0;}
+  if(this.followRoutePlayer&&distance(this.followRoutePlayer,xz(center))>3){this.followRoute=[];this.followRetry=0;}
   while(this.followRoute.length&&distance(xz(from),this.followRoute[0])<.2)this.followRoute.shift();
   if(this.followRoute.length&&!clear(xz(from),this.followRoute[0])){this.followRoute=[];if(!this.options.summoned)this.followRetry=0;}
-  let target=from.clone().lerp(goal,Math.min(1,3/from.distanceTo(goal)));
+  const target=this.routeTarget.copy(from).lerp(goal,Math.min(1,3/from.distanceTo(goal)));
   if(!this.followRoute.length&&!clear(xz(from),xz(target))){
-   if(this.followRetry===0&&(this.options.canPlanFollow?.()??true)){this.followRoute=pidgieFollowPath(xz(from),xz(center),clear,followDistance,this.options.summoned?128:1024);this.followRoutePlayer=xz(player.position);this.followRetry=.6;}
+   if(this.followRetry===0&&(this.options.canPlanFollow?.()??true)){this.followRoute=pidgieFollowPath(xz(from),xz(center),clear,followDistance,this.options.summoned?128:1024);this.followRoutePlayer=xz(center);this.followRetry=.6;}
    if(!this.followRoute.length){this.data.target=xz(from);this.animate('Idle');return;}
   }
   if(this.followRoute.length)target.set(this.followRoute[0][0],0,this.followRoute[0][1]);
-  const heading=this.heading(xz(target)),speed=Math.min(PIDGIE_FOLLOW_MAX_SPEED,Math.max(FOLLOW_RUN_SPEED,Math.abs(gap)*12));
-  const step=from.clone().addScaledVector(target.clone().sub(from).normalize(),Math.min(speed*dt,from.distanceTo(target)));
+  const heading=this.heading(xz(target));
+  const step=this.routeStep.copy(target).sub(from).normalize().multiplyScalar(Math.min(speed*dt,from.distanceTo(target))).add(from);
   if(!clear(xz(from),xz(step))){this.followRoute=[];this.data.target=xz(from);this.animate('Idle');return;}
   this.data.target=xz(target);
   this.setYaw(this.data.yaw+T.MathUtils.clamp(wrap(heading-this.data.yaw),-8*dt,8*dt));
@@ -249,8 +281,179 @@ export class PidgieNpc {
   this.animate('Fly');return true;
  }
 
+ private enterHuntMode(mode:PidgieHunt['mode'],clip:PidgieClip){
+  const h=this.data.hunt!;h.mode=mode;h.stuck=0;this.data.elapsed=0;this.data.followSpeed=0;
+  this.followRoute=[];this.followRoutePlayer=undefined;this.followRetry=0;this.animate(clip,true);
+ }
+
+ private noticeLunch(players:readonly PidgiePlayer[]){
+  if(this.options.summoned||this.data.cooldown>0||this.data.crumbs)return;
+  let closest:PidgiePlayer|undefined,best=PIDGIE_APPROACH_DISTANCE**2;
+  for(const player of players){
+   if(!player.isKhlebushek||player.sheltered||this.data.phase==='follow'&&player.id!==this.data.followId)continue;
+   const d=this.actor.position.distanceToSquared(player.position);
+   if(d<best){closest=player;best=d;}
+  }
+  if(!closest)return;
+  this.data.phase='chase';delete this.data.followId;
+  this.data.hunt={player:closest.id,mode:'run',index:-1,stuck:0,joyIn:3.3+this.random()*2.2};
+  this.enterHuntMode('run','Idle');this.options.onChaseStart?.(closest.id);
+ }
+
+ private leaveHunt(people:readonly T.Vector3[],escapedPlayer?:string){
+  const d=this.data;delete d.hunt;delete d.followId;delete d.followSpeed;
+  this.followRoute=[];this.followRoutePlayer=undefined;
+  // The permanent offering records the precise safe place where this friend stood.
+  const destination:PidgiePoint|undefined=d.friend?[d.friend.bird[0],d.friend.bird[2]]:this.refuge(people,xz(this.actor.position));
+  if(!destination){d.phase='wander';d.refuge=xz(this.actor.position);d.cooldown=2;d.pause=.6;this.animate('Idle');return;}
+  this.flightPlan(destination);d.phase='takeoff';d.elapsed=0;d.turnStart=d.yaw;d.turnTarget=this.heading(destination);this.animate('Jump',true);
+  if(escapedPlayer)this.options.onChaseEscape?.(escapedPlayer);
+ }
+
+ /** Only a landed push interrupts a beak strike or the current crumb. */
+ pushChase(playerId:string,dx:number,dz:number){
+  if(!playerId||!this.chasePushable||!Number.isFinite(dx)||!Number.isFinite(dz))return false;
+  if(this.remote){this.data=copyState(this.networkState());this.actor.position.fromArray(this.data.p);this.setYaw(this.data.yaw);this.remote=undefined;}
+  const length=Math.hypot(dx,dz);if(length<.001)return false;
+  this.data.hunt!.shove=[dx/length,dz/length];this.enterHuntMode('stagger','Roll');return true;
+ }
+
+ private clearStep(from:T.Vector3,point:T.Vector3,constrain?:NpcConstraint){
+  const x=point.x,z=point.z;if(!this.walkable([x,z]))return false;
+  constrain?.(point,this.actor.scale.x,from);return Math.hypot(point.x-x,point.z-z)<.001;
+ }
+
+ private scatter(player:PidgiePlayer,id:number,constrain?:NpcConstraint):PidgieCrumbs{
+  const p=player.position,from=this.actor.position,points:PidgiePoint[]=[],angle=this.random()*Math.PI*2;
+  const size=player.size??1,spreadScale=Math.min(1.45,size);
+  for(let i=0;i<5;i++){
+   let landing:PidgiePoint=xz(from);
+   // Try the full throw around obstacles before falling back to shorter throws in tight clearings.
+   for(let attempt=0;attempt<24;attempt++){
+    const a=angle+i*Math.PI*2/5+(attempt%2?1:-1)*Math.ceil(attempt/2)*.37;
+    const reach=attempt<16?1:attempt<21?.65:.35;
+    const r=(4.8+this.random()*2.6)*spreadScale*reach;
+    const x=p.x+Math.sin(a)*r,z=p.z+Math.cos(a)*r,steps=Math.max(1,Math.ceil(Math.hypot(x-from.x,z-from.z)/.45));
+    let clear=true;const previous=this.probePrevious.copy(from);
+    for(let k=1;k<=steps;k++){
+     this.chaseStep.set(T.MathUtils.lerp(from.x,x,k/steps),0,T.MathUtils.lerp(from.z,z,k/steps));
+     if(!this.clearStep(previous,this.chaseStep,constrain)){clear=false;break;}
+     previous.copy(this.chaseStep);
+    }
+    if(clear&&!points.some(other=>Math.hypot(other[0]-x,other[1]-z)<.75)){landing=[x,z];break;}
+   }
+   points.push(landing);
+  }
+  return {id,origin:[p.x,p.y+1.05*size,p.z],age:0,points,taken:0,eaten:0};
+ }
+
+ private updateCrumbs(dt:number,players:readonly PidgiePlayer[]){
+  const c=this.data.crumbs;if(!c)return;
+  c.age=Math.min(3600,c.age+dt);if(c.age<PIDGIE_CRUMB_LAND_SECONDS)return;
+  for(const player of players){
+   if(!player.isKhlebushek||player.sheltered||player.rolling||Math.abs(player.position.y)>1.3*(player.size??1))continue;
+   for(let i=0;i<5;i++){
+    const bit=1<<i;if((c.taken|c.eaten)&bit)continue;
+    const [x,z]=c.points[i];
+    if((player.position.x-x)**2+(player.position.z-z)**2>(.88*Math.max(.9,player.size??1))**2)continue;
+    c.taken|=bit;this.options.onCrumbPickup?.(player.id,c.id,i);
+   }
+  }
+  if(!this.data.hunt&&(c.age>=30||(c.taken|c.eaten)===31))delete this.data.crumbs;
+ }
+
+ private hunt(dt:number,people:readonly T.Vector3[],players:readonly PidgiePlayer[],constrain?:NpcConstraint){
+  const d=this.data,h=d.hunt!,from=this.actor.position,c=d.crumbs;
+  d.elapsed+=dt;d.followSpeed=0;this.followRetry=Math.max(0,this.followRetry-dt);
+  if(h.mode==='nap'){
+   if(d.elapsed>=20-1e-8){
+    delete d.hunt;d.phase=d.friend?'feast':'wander';d.elapsed=0;d.refuge=xz(from);d.pause=.6;this.animate('Idle');
+    this.noticeLunch(players);if(!d.hunt&&d.friend)this.leaveHunt(people);
+   }
+   return;
+  }
+  // The fifth contact has already filled the bird. Finish its last joy and nap
+  // even when the target boards a ride or disconnects during the celebration.
+  if(c?.eaten===31){
+   if(h.mode!=='celebrate'){if(d.elapsed>=1.24)this.enterHuntMode('celebrate','Joy');}
+   else if(d.elapsed>=PIGEON_CLIP_BY_NAME.Joy.duration){delete d.crumbs;this.enterHuntMode('nap','Sitting');this.options.onChaseFull?.(h.player);}
+   return;
+  }
+  const player=players.find(p=>p.id===h.player);
+  if(!player){this.leaveHunt(people,this.options.playerInArena?.(h.player)?h.player:undefined);return;}
+  if(!player.isKhlebushek||!Number.isFinite(player.position.lengthSq())){this.leaveHunt(people);return;}
+  const p=player.position,size=player.size??1,reach=1.1*this.actor.scale.x+.84*size;
+  const gap=Math.hypot(p.x-from.x,p.z-from.z);
+  // A grown Bready can cover more than the normal pursuit range with a single dash.
+  const chaseRange=Math.max(60,PIDGIE_APPROACH_DISTANCE+PLAYER_KNIGHT_DASH.distance*size);
+  if(player.sheltered||gap>chaseRange){this.leaveHunt(people,h.player);return;}
+  const facing=Math.atan2(p.x-from.x,p.z-from.z);
+  if(h.mode==='stagger'){
+   const delta=3.7*(Math.max(0,1-(d.elapsed-dt)/.85)**2-Math.max(0,1-d.elapsed/.85)**2);
+   this.chaseStep.set(from.x+h.shove![0]*delta,0,from.z+h.shove![1]*delta);
+   if(this.clearStep(from,this.chaseStep,constrain))from.copy(this.chaseStep);
+   if(d.elapsed>=1.35){delete h.shove;this.enterHuntMode(c?'forage':'run','Idle');}
+   return;
+  }
+  if(h.mode==='strike'){
+   // The committed direction leaves a real window to dodge or push the bird away.
+   if(!c&&d.elapsed-dt<.23&&d.elapsed>=.23&&gap<=reach+.3&&Math.abs(wrap(facing-d.yaw))<.75&&p.y<=1.05*size&&!player.rolling){
+    const id=(d.burstSerial??0)%0xffffffff+1;
+    if(this.options.onChaseHit?.(player.id,Math.sin(d.yaw),Math.cos(d.yaw),id)!==false){d.burstSerial=id;d.crumbs=this.scatter(player,id,constrain);}
+   }
+   if(d.elapsed>=PIGEON_CLIP_BY_NAME.Push.duration)this.enterHuntMode(d.crumbs?'forage':'run','Idle');
+   return;
+  }
+  if(h.mode==='glee'){
+   if(d.elapsed>=PIGEON_CLIP_BY_NAME.Joy.duration)this.enterHuntMode('run','Idle');
+   return;
+  }
+  if(h.mode==='celebrate'){
+   if(d.elapsed<PIGEON_CLIP_BY_NAME.Joy.duration)return;
+   this.enterHuntMode('forage','Idle');return;
+  }
+  if(h.mode==='peck'&&c){
+   const bit=1<<h.index;
+   if(c.taken&bit){this.enterHuntMode('forage','Idle');return;}
+   // The first native beak contact occurs at 30% of the three-peck clip.
+   if(d.elapsed>=PIGEON_CLIP_BY_NAME.Peck.duration*.3)c.eaten|=bit;
+   if(d.elapsed>=1.24)this.enterHuntMode('celebrate','Joy');
+   return;
+  }
+  if(h.mode==='forage'&&c){
+   let best=Infinity,index=-1;
+   for(let i=0;i<5;i++)if(!((c.taken|c.eaten)&(1<<i))){
+    const point=c.points[i],distance=(point[0]-from.x)**2+(point[1]-from.z)**2;
+    if(distance<best){index=i;best=distance;}
+   }
+   if(index<0){delete d.crumbs;this.enterHuntMode('run','Idle');h.joyIn=2.5;return;}
+   const point=c.points[index],beak=PIDGIE_PECK_REACH*this.actor.scale.x;
+   if(Math.abs(Math.sqrt(best)-beak)<.055&&c.age>=PIDGIE_CRUMB_LAND_SECONDS){h.index=index;this.setYaw(this.heading(point));this.enterHuntMode('peck','Peck');return;}
+   this.chaseGoal.set(point[0],0,point[1]);
+   this.walkToward(dt,this.chaseGoal,p,beak,4.7,noBystanders,constrain);
+   h.stuck=d.followSpeed>0?0:h.stuck+dt;if(h.stuck>4)this.leaveHunt(people);
+   return;
+  }
+  if(h.mode==='run'){
+   h.joyIn-=dt;
+   if(h.joyIn<=0){h.joyIn=4+this.random()*3;this.enterHuntMode('glee','Joy');return;}
+   if(gap<=reach){
+    h.stuck=0;
+    this.setYaw(d.yaw+T.MathUtils.clamp(wrap(facing-d.yaw),-9*dt,9*dt));
+    if(p.y<=1.05*size&&!player.rolling&&Math.abs(wrap(facing-d.yaw))<.18)this.enterHuntMode('strike','Push');else this.animate('Idle');
+    return;
+   }
+   this.chaseGoal.set(p.x+.7*Math.sin(this.chaseSide),0,p.z+.7*Math.cos(this.chaseSide));
+   this.walkToward(dt,this.chaseGoal,p,reach*.45,8.2,people,constrain);
+   h.stuck=d.followSpeed>0?0:h.stuck+dt;if(h.stuck>3.1)this.leaveHunt(people,h.player);
+  }
+ }
+
  private tick(dt:number,people:readonly T.Vector3[],players:readonly PidgiePlayer[],constrain?:NpcConstraint){
-  if(this.data.friend){this.feeding(dt,constrain);this.mixer.update(dt);this.syncPosition();return;}
+  this.updateCrumbs(dt,players);
+  if(this.data.phase==='wander'||this.data.phase==='feast'||this.data.phase==='greet'||this.data.phase==='follow')this.noticeLunch(players);
+  if(this.data.hunt){this.hunt(dt,people,players,constrain);this.mixer.update(dt);this.syncPosition();return;}
+  if(this.data.friend&&['joy','toBread','feast'].includes(this.data.phase)){this.feeding(dt,constrain);this.mixer.update(dt);this.syncPosition();return;}
   this.data.cooldown=Math.max(0,this.data.cooldown-dt);this.data.pause=Math.max(0,this.data.pause-dt);this.data.walkTimer=Math.max(0,this.data.walkTimer-dt);
   if(this.data.phase==='hidden'){if(this.data.walkTimer===0)this.spawn(people);return;}
   if(this.data.phase==='wander'){
@@ -272,11 +475,11 @@ export class PidgieNpc {
    const u=smooth(this.data.elapsed/this.data.flightDuration),a=this.data.origin,b=this.data.destination;
    this.actor.position.set(T.MathUtils.lerp(a[0],b[0],u),this.data.height,T.MathUtils.lerp(a[1],b[1],u));this.setYaw(Math.atan2(b[0]-a[0],b[1]-a[1]));
    if(this.data.elapsed>=this.data.flightDuration-1e-9){
-    if(this.safe(b)&&!this.near(b,people,18)){this.data.phase='landing';this.data.elapsed=0;this.animate('Fly');}
+    if(this.data.friend||this.safe(b)&&!this.near(b,people,18)){this.data.phase='landing';this.data.elapsed=0;this.animate('Fly');}
     else if(this.data.walkTimer===0){this.data.walkTimer=.5;this.redirect(people);}
    }
   }else if(this.data.phase==='landing'){
-   if(!this.safe(this.data.destination)||this.near(this.data.destination,people,PIDGIE_APPROACH_DISTANCE)){
+   if(!this.data.friend&&(!this.safe(this.data.destination)||this.near(this.data.destination,people,PIDGIE_APPROACH_DISTANCE))){
     this.data.elapsed=Math.max(0,this.data.elapsed-dt);
     if(this.data.walkTimer===0){this.data.walkTimer=.5;this.redirect(people);}
     // If every alternative is temporarily blocked, hover instead of falling
@@ -288,7 +491,7 @@ export class PidgieNpc {
    if(duration-this.data.elapsed<.22){this.animate('Jump');this.active!.time=.70+(u-(1-.22/duration))/.22*duration*.35;}
    if(u>=1-1e-9){
     this.actor.position.y=0;this.data.refuge=[...this.data.destination];this.data.target=[...this.data.destination];
-    this.data.phase='wander';this.data.elapsed=0;this.data.walkTimer=0;this.data.pause=.4;this.data.cooldown=.35;this.animate('Idle');
+    this.data.phase=this.data.friend?'toBread':'wander';this.data.elapsed=0;this.data.walkTimer=0;this.data.pause=.4;this.data.cooldown=this.data.friend?0:.35;this.animate('Idle');
    }
   }
   this.mixer.update(dt);this.syncPosition();
@@ -297,6 +500,7 @@ export class PidgieNpc {
  /** The offering is permanent; later proximity and dropped items cannot scare this bird. */
  acceptBread(offering:BreadOffering){
   if((offering.target??'pidgie')!==(this.options.kind??'pidgie'))return false;
+  if(this.data.friend?.at===offering.at&&this.data.friend.by===offering.by)return false;
   const current=this.networkState(),next=beginPidgieFeeding(current,offering);
   if(next===current)return false;
   this.applyNetworkState(next,true);return true;
@@ -440,7 +644,8 @@ export class PidgieNpc {
   const first=!this.remote,sameClip=this.data.clip===snapshot.clip;this.data=copyState(snapshot);this.remote=copyState(snapshot);
   this.actor.visible=snapshot.phase!=='hidden';
   if(snap||first){this.actor.position.fromArray(snapshot.p);this.setYaw(snapshot.yaw);}
-  if(!sameClip||snap||first){this.mixer.stopAllAction();this.active=undefined;this.animate(snapshot.clip,true,snapshot.clipTime);this.active!.setEffectiveWeight(1);}
+  if(snap||first){this.mixer.stopAllAction();this.active=undefined;this.animate(snapshot.clip,true,snapshot.clipTime);this.active!.setEffectiveWeight(1);}
+  else if(!sameClip)this.animate(snapshot.clip,true,snapshot.clipTime);
   else {const action=this.active!,duration=action.getClip().duration,delta=PIGEON_CLIP_BY_NAME[snapshot.clip].loop?wrap((snapshot.clipTime-action.time)/duration*Math.PI*2)*duration/(Math.PI*2):snapshot.clipTime-action.time;action.time+=delta*.2;}
   this.mixer.update(0);return true;
  }
@@ -457,12 +662,13 @@ export class PidgieNpc {
 
  updateRemote(dt:number,constrain?:NpcConstraint){
   if(!this.remote||!Number.isFinite(dt)||dt<=0)return;
-  if(this.remote.friend){
+  if(this.remote.friend&&['joy','toBread','feast'].includes(this.remote.phase)){
    const displayed=this.actor.position.clone();this.data=copyState(this.remote);this.remote=undefined;
    this.actor.position.fromArray(this.data.p);this.setYaw(this.data.yaw);this.update(dt,[],constrain);
    this.remote=copyState(this.data);this.actor.position.lerpVectors(displayed,new T.Vector3().fromArray(this.remote.p),1-Math.exp(-14*dt));return;
   }
   const checkpoint=this.remote;
+  if(checkpoint.crumbs)checkpoint.crumbs.age=Math.min(3600,checkpoint.crumbs.age+dt);
   if(!['wander','hidden','follow','greet'].includes(checkpoint.phase))checkpoint.elapsed=Math.min(this.duration(),checkpoint.elapsed+dt);
   checkpoint.cooldown=Math.max(0,checkpoint.cooldown-dt);checkpoint.pause=Math.max(0,checkpoint.pause-dt);checkpoint.walkTimer=Math.max(0,checkpoint.walkTimer-dt);
   const point=new T.Vector3().fromArray(checkpoint.p);
@@ -477,7 +683,7 @@ export class PidgieNpc {
    const u=smooth(checkpoint.elapsed/checkpoint.flightDuration),a=checkpoint.origin,b=checkpoint.destination;
    point.set(T.MathUtils.lerp(a[0],b[0],u),checkpoint.height,T.MathUtils.lerp(a[1],b[1],u));checkpoint.yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);
   }else if(checkpoint.phase==='landing')point.set(checkpoint.destination[0],checkpoint.height*(1-smooth(checkpoint.elapsed/this.verticalDuration())),checkpoint.destination[1]);
-  else if((checkpoint.phase==='follow'||checkpoint.phase==='greet')&&checkpoint.clip==='Run'&&(checkpoint.followSpeed??0)>0){
+  else if((checkpoint.phase==='follow'||checkpoint.phase==='greet'||checkpoint.phase==='chase')&&checkpoint.clip==='Run'&&(checkpoint.followSpeed??0)>0){
    const target=new T.Vector3(checkpoint.target[0],0,checkpoint.target[1]),remaining=point.distanceTo(target);
    const proposed=point.clone().addScaledVector(target.sub(point).normalize(),Math.min(remaining,checkpoint.followSpeed!*Math.min(dt,.2)));
    const travel=point.distanceTo(proposed);constrain?.(proposed,this.actor.scale.x,point);proposed.y=0;

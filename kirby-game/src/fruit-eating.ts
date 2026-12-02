@@ -1,12 +1,14 @@
 import {Float32BufferAttribute,MathUtils,Mesh,Object3D,Vector3} from 'three';
+import type {KhlebushekOverlay} from './khlebushek';
 
-export type FruitEaterKind='kirby'|'pigeon'|'meta-knight';
+export type FruitEaterKind='kirby'|'pigeon'|'meta-knight'|'khlebushek';
 const smooth=MathUtils.smoothstep;
 const bump=(t:number,a:number,b:number,c:number)=>smooth(t,a,b)*(1-smooth(t,b,c));
 export const FRUIT_EATING={
  kirby:{swallow:.82,duration:1.22},
  pigeon:{swallow:.88,duration:1.30},
  'meta-knight':{swallow:.82,duration:1.18},
+ khlebushek:{swallow:.95,duration:1.5},
 } as const;
 
 /** A temporary upper-body pose, layered over the current walking/standing pose. */
@@ -16,11 +18,13 @@ export class FruitEatingPose{
  private mouthShape?:number;
  private mouthGeometry?:Mesh['geometry'];
  private readonly point=new Vector3();
- constructor(readonly actor:Object3D,readonly kind:FruitEaterKind){
+ private readonly mouthSocket?:Object3D;
+ constructor(readonly actor:Object3D,readonly kind:FruitEaterKind,private readonly authored?:KhlebushekOverlay){
   const mouth=actor.getObjectByName('Open_smiling_mouth');
   if(mouth instanceof Mesh)this.mouth=mouth;
+  if(kind==='khlebushek')this.mouthSocket=actor.getObjectByName('Myakish_mouth');
  }
- clear(){for(let i=this.restore.length-1;i>=0;i--)this.restore[i]();this.restore=[];}
+ clear(){this.authored?.clear();for(let i=this.restore.length-1;i>=0;i--)this.restore[i]();this.restore=[];}
  dispose(){this.clear();this.mouthGeometry?.dispose();this.mouthGeometry=undefined;}
  private node(name:string){
   const node=this.actor.getObjectByName(name);if(!node)return;
@@ -57,6 +61,7 @@ export class FruitEatingPose{
   geometry.computeBoundingSphere();
  }
  mouthPosition(target:Vector3){
+  if(this.mouthSocket)return this.mouthSocket.getWorldPosition(target);
   if(this.kind==='pigeon'){
    const beak=this.actor.getObjectByName('Beak');
    if(beak){beak.updateWorldMatrix(true,false);return beak.localToWorld(target.set(0,-.075,.24));}
@@ -69,6 +74,10 @@ export class FruitEatingPose{
   this.clear();
   const {swallow,duration}=FRUIT_EATING[this.kind];
   if(t<0||t>=duration)return;
+  if(this.authored){
+   this.authored.apply(t,smooth(t,0,.14)*(1-smooth(t,duration-.18,duration)));
+   return;
+  }
   const open=smooth(t,0,.18)*(1-smooth(t,swallow-.07,swallow+.13));
   const gulp=bump(t,swallow-.03,swallow+.13,swallow+.33);
   const settle=bump(t,swallow+.14,swallow+.25,duration);

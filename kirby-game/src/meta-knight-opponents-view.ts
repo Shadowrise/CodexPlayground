@@ -33,7 +33,7 @@ export class MetaKnightOpponentsView{
    c.actor.position.set(META_KNIGHT_ARENA.x+a.p[0],a.p[1],a.p[2]);c.yaw=a.yaw;c.actor.rotation.set(0,a.yaw,0);
    const defeated=p.hp<=0||s?.stage==='lost',attacking=now>=p.attackAt&&now-p.attackAt<500;
    const rolling=knightBumpActive(s,id,now),shoving=!!a.shove&&now<a.shove.at+KNIGHT_CONTACT.shoveMs;
-   const pose=defeated?'Sitting':rolling?'Roll':shoving?'Push':attacking?(c.hasNativeAnimations?'Attack':'Push'):now<(a.dashUntil??0)?'Dash':airborne?'Fly':a.turning&&!a.moving?(a.turning>0?'RotateLeft':'RotateRight'):a.moving||now-gait.movedAt<180?'Run':'Idle';
+   const pose=defeated?'Sitting':rolling?'Roll':shoving?'Push':attacking?(c.hasNativeAnimations&&!c.isKhlebushek?'Attack':'Push'):now<(a.dashUntil??0)?'Dash':airborne?'Fly':a.turning&&!a.moving?(a.turning>0?'RotateLeft':'RotateRight'):a.moving||now-gait.movedAt<180?'Run':'Idle';
    if(rolling&&this.bumpSeen.get(id)!==p.bump!.at){this.bumpSeen.set(id,p.bump!.at);this.cue?.();}
    c.roll.clearPose();if(c.state!==pose)c.setActivity(pose,true);
    // Sample Kirby's authored leg cycle by actual distance, so brief pauses and fresh snapshots do not restart it.

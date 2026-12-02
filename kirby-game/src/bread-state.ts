@@ -17,13 +17,14 @@ export function grantBread(b:BreadState,a:BreadActor,now:number):BreadState{
  const others=breadLoaves(b);return {...loaf,...(others.length?{others}:{})};
 }
 export type BreadAction={kind:'pick'|'drop'}|{kind:'feed';bird?:WildPigeonId};
-export type BreadBird={phase:string;p:readonly number[];friend?:BreadOffering};
+export type BreadBird={phase:string;p:readonly number[];friend?:BreadOffering;hunt?:{mode:string};crumbs?:{eaten:number}};
 type BreadBirds=BreadBird|readonly BreadBird[];
 const birdList=(birds?:BreadBirds):readonly BreadBird[]=>!birds?[]:'phase' in birds?[birds]:birds;
 export const BREAD_PICKUP_DELAY_MS=2000;
 export function canFeedPidgie(b:BreadState,a:BreadActor,bird?:BreadBird){
  b=breadLoaves(b).find(v=>v.owner===a.id)??b;
- if(b.active===false||!bird||!a.available||b.owner!==a.id||b.offering||!['wander','follow','greet'].includes(bird.phase)||Math.abs(a.p[1]-bird.p[1])>1.3)return false;
+ if(b.active===false||!bird||bird.friend||!a.available||b.owner!==a.id||b.offering||Math.abs(a.p[1]-bird.p[1])>1.3)return false;
+ if(!['wander','follow','greet'].includes(bird.phase)&&!(bird.phase==='chase'&&bird.hunt&&bird.hunt.mode!=='nap'&&bird.crumbs?.eaten!==31))return false;
  const dx=bird.p[0]-a.p[0],dz=bird.p[2]-a.p[2],distance=Math.hypot(dx,dz);
  return distance<=8.5+Math.min(2,a.size*.7)&&(distance<.1||(dx*Math.sin(a.yaw)+dz*Math.cos(a.yaw))/distance>=.8);
 }

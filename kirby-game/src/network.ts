@@ -3,6 +3,7 @@ import {hasChasers,applyChaseSnapshot,CHASERS} from './centipede-chasers';
 import {PlayerSnapshots} from './player-snapshots';
 import {ROOM_FRAME_LIMIT,compactPigeonCheckpoint,type PigeonCheckpoint} from './pigeon-flock-state';
 import {emoteMessage} from './world-log';
+import type {WildPigeonId} from './wild-pigeons';
 import {validFlowerIndex} from './musical-flower-site';
 import {validNumberDigit} from './number-garden-site';
 import {numberDeadline} from './number-garden-game';
@@ -23,6 +24,8 @@ export class NetworkSession{
  id='';peerCount=1;room!:RoomState;resume?:ActorState;actors=new Map<string,ActorState>();world?:WorldState;revision=0;
  onEmote?:(emote:PlayerEmote,id:string)=>void;
  onPigeonsCleared?:()=>void;
+ onWildPigeonPush?:(bird:WildPigeonId,playerId:string,dx:number,dz:number)=>void;
+ onBreadHit?:(dx:number,dz:number)=>void;onCrumbPickup?:(boost:boolean)=>void;
  onFlowerNote?:(index:number)=>void;
  onFlowerComplete?:()=>void;
  onKnightVictory?:()=>void;
@@ -33,16 +36,22 @@ export class NetworkSession{
  onHit?:(actor:ActorState,target:string)=>void;onStar?:()=>void;onResize?:(size:number)=>void;onDisconnect?:(reason:string)=>void;
  private socket?:WebSocket;private events:Event[]=[];private elapsed=0;private worldElapsed=0;private lastActor='';private heartbeat?:ReturnType<typeof setInterval>;
  private locks=new Map<string,(ok:boolean)=>void>();private closed=false;
+ private worldSnapshot?:()=>WorldState;
  private requestedFestivalEnd?:number;private centipedeStep='';private chaseElapsed=0;
  private centipedeStartPending=false;
  private flowerStartPending=false;private flowerStep='';
  get flowerStarting(){return this.flowerStartPending;}
  get centipedeStarting(){return this.centipedeStartPending;}
+ private flushEvents(){
+  const events=this.events.splice(0,16);
+  if(this.host&&this.worldSnapshot&&events.some(e=>e.type==='wild-chase'))this.socket!.send(JSON.stringify({type:'frame',world:this.worldSnapshot()}));
+  this.socket!.send(JSON.stringify({type:'frame',events}));
+ }
  finishFestivalIfDue(){
   const f=this.room?.festival;
   if(!f||f.results||this.serverNow<f.endsAt||this.requestedFestivalEnd===f.endsAt||this.socket?.readyState!==WebSocket.OPEN)return;
   // One final frame wakes the room even after movement/world updates have stopped.
-  this.socket.send(JSON.stringify({type:'frame',events:this.events.splice(0,16)}));
+  this.flushEvents();
   this.requestedFestivalEnd=f.endsAt;
  }
  get host(){return this.room?.host===this.id;}
@@ -58,6 +67,9 @@ export class NetworkSession{
   const s=this.socket=new WebSocket(url),timeout=setTimeout(()=>{s.close();reject(Error('Сервер не ответил. Попробуй подключиться ещё раз.'));},12000);
   s.onmessage=e=>{if(this.closed||e.data==='pong')return;let m:ServerMessage;try{m=JSON.parse(e.data);}catch{return;}
    if(m.type==='welcome'){if(Number.isFinite(m.serverNow))this.clockOffset=m.serverNow!-Date.now();if(m.protocolVersion!==PROTOCOL){s.close();reject(Error('Нужно обновить сервер и страницу игры.'));return;}clearTimeout(timeout);this.id=m.playerId;this.resume=m.resume;this.peerCount=m.players.length;this.room=this.readRoom(m.room);this.log=m.room.log??[];this.world=m.room.world;this.revision++;for(const p of m.players)if(p.actor&&p.id!==this.id)this.receiveActor(p.id,p.actor);this.heartbeat=setInterval(()=>{if(s.readyState===WebSocket.OPEN)s.send('ping');},15000);resolve();}
+   else if(m.type==='wild-pigeon-push'&&this.host)this.onWildPigeonPush?.(m.bird,m.playerId,m.dx,m.dz);
+   else if(m.type==='bread-hit')this.onBreadHit?.(m.dx,m.dz);
+   else if(m.type==='crumb-pickup')this.onCrumbPickup?.(m.boost);
    else if(m.type==='number-game'){this.room.numberGame=m.game;this.numberStartPending=false;}
    else if(m.type==='knight-victory')this.onKnightVictory?.();
    else if(m.type==='number-complete')this.onNumberComplete?.();
@@ -83,6 +95,16 @@ export class NetworkSession{
   s.onclose=e=>{clearTimeout(timeout);clearInterval(this.heartbeat);for(const callback of this.locks.values())callback(false);this.locks.clear();if(!this.closed)this.onDisconnect?.(e.reason==='Admin recreated room'?'Ветерок пересоздал комнату. Вернись в меню и подключись к новой игре.':e.reason==='Admin disconnected'?'Ветерок отключил тебя от комнаты.':'Соединение потеряно. Вернись в меню и подключись снова.');reject(Error('Соединение закрыто.'));};
  });}
  event(event:Event){
+  if(event.type==='wild-chase'){
+   if(!this.host)return;
+   // A player can reach shelter on the very next game tick. Checkpoint the pursuit before its target disappears.
+   if(event.action==='start')this.elapsed=.1;
+   if(event.action==='start'||event.action==='rest'||event.action==='escape')event={...event,notice:crypto.randomUUID()};
+   // Deliver the matching checkpoint and its one-shot effects together on handoff.
+   this.worldElapsed=2;
+  }
+  // A solo room normally checkpoints only every two seconds; a moving wild bird needs current targeting.
+  if(event.type==='hit'&&this.host)this.worldElapsed=2;
   if(event.type==='seal'&&(this.room?.sealProgress?.collected[event.id]||this.events.some(queued=>queued.type==='seal'&&queued.id===event.id)))return;
   if(event.type==='number-start'){if(this.room?.festival||this.room?.numberGame||this.numberStartPending)return;this.numberStartPending=true;}
   if(event.type==='flower-start'||event.type==='flower-replay'){
@@ -90,11 +112,11 @@ export class NetworkSession{
    this.flowerStartPending=true;
   }
   if(event.type==='centipede-start'){if(this.room?.centipede||this.room?.festival||this.centipedeStartPending)return;this.centipedeStartPending=true;}
-  this.events.push(event);if(event.type==='visible')setTimeout(()=>{if(this.socket?.readyState===WebSocket.OPEN&&this.events.length)this.socket.send(JSON.stringify({type:'frame',events:this.events.splice(0,16)}));},150);
+  this.events.push(event);if(event.type==='visible')setTimeout(()=>{if(this.socket?.readyState===WebSocket.OPEN&&this.events.length)this.flushEvents();},150);
  }
  acquire(key:string){return new Promise<boolean>(resolve=>{if(this.locks.has(key)){resolve(false);return;}const timer=setTimeout(()=>{this.locks.delete(key);this.event({type:'release',key});resolve(false);},5000);this.locks.set(key,ok=>{clearTimeout(timer);resolve(ok);});this.event({type:'lock',key});});}
  tick(dt:number,actor:ActorState,world:()=>WorldState,pigeons?:()=>PigeonCheckpoint[]){
-  this.elapsed+=dt;this.worldElapsed+=dt;this.chaseElapsed+=dt;if(this.elapsed<.1||this.socket?.readyState!==WebSocket.OPEN||this.socket.bufferedAmount>64000)return;
+  this.worldSnapshot=world;this.elapsed+=dt;this.worldElapsed+=dt;this.chaseElapsed+=dt;if(this.elapsed<.1||this.socket?.readyState!==WebSocket.OPEN||this.socket.bufferedAmount>64000)return;
   this.elapsed=0;const boss=this.room?.centipede,deadline=boss?.emptySince===undefined?boss?boss.stageAt+CENTIPEDE_TIMES[boss.stage]:Infinity:boss.emptySince+CENTIPEDE_EMPTY_MS;
   if(this.host&&boss&&this.serverNow>=deadline){const key=`${boss.startedAt}:${boss.stageAt}:${boss.stage}:${boss.emptySince}`;if(this.centipedeStep!==key){this.centipedeStep=key;this.events.push({type:'centipede-step'});}}
   const flowers=this.room?.flowerGame;
@@ -118,7 +140,12 @@ export class NetworkSession{
   if(payload.length<=ROOM_FRAME_LIMIT)this.socket.send(payload);
   else {
    // Flock growth must never disconnect the host and force a room handoff.
-   this.socket.send(JSON.stringify({...frame,pigeons:undefined}));
+   const withoutFlock=JSON.stringify({...frame,pigeons:undefined});
+   if(withoutFlock.length<=ROOM_FRAME_LIMIT)this.socket.send(withoutFlock);
+   else{
+    this.socket.send(JSON.stringify({type:'frame',world:frame.world}));
+    this.socket.send(JSON.stringify({type:'frame',actor:frame.actor,events:frame.events}));
+   }
    if(frame.pigeons?.length)this.socket.send(JSON.stringify({type:'frame',pigeons:frame.pigeons}));
   }
   this.lastActor=serialized;this.chaseElapsed=0;if(sendWorld)this.worldElapsed=0;

@@ -276,6 +276,21 @@ export class SoundEffects {
     const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=this.buffers.get('grow')!;gain.gain.value=.8;
     source.connect(gain);gain.connect(this.master!);this.begin(source,gain);
   }
+  playCrumbPickup(){
+    const ctx=this.context;if(!ctx||!this.enabled||document.hidden||ctx.state!=='running')return;
+    let buffer=this.buffers.get('crumb-chime');
+    if(!buffer){
+      const rate=22050;buffer=ctx.createBuffer(1,Math.ceil(rate*.31),rate);const data=buffer.getChannelData(0);
+      for(let i=0;i<data.length;i++){
+        const t=i/rate,phase=2*Math.PI*1180*t;
+        const bell=Math.sin(phase)*Math.exp(-t*18)+.30*Math.sin(phase*2.51)*Math.exp(-t*34)+.09*Math.sin(phase*4.11)*Math.exp(-t*52);
+        data[i]=bell*Math.min(1,t/.004,(data.length-1-i)/(rate*.012))*.57;
+      }
+      this.buffers.set('crumb-chime',buffer);
+    }
+    const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=.62;
+    source.connect(gain);gain.connect(this.master!);this.begin(source,gain);
+  }
   playBoing(volume=1){
     const ctx=this.context;if(!ctx||!this.enabled||document.hidden||ctx.state!=='running'||volume<=0)return;
     if(!this.buffers.has('push-boing')){const rate=22050,buffer=ctx.createBuffer(1,rate*.62,rate),data=buffer.getChannelData(0);let phase=0;

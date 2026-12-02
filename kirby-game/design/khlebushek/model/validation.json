@@ -1,0 +1,295 @@
+{
+  "frames_sampled": 73,
+  "vertices": 8144,
+  "triangles": 16256,
+  "materials": 3,
+  "bones": 14,
+  "actions": [
+    "Idle",
+    "Walk",
+    "Run",
+    "WalkBackward"
+  ],
+  "duration_seconds": 2.4,
+  "loop_vertex_error": 3.2325925880050917E-18,
+  "foot_vertex_drift": 0,
+  "unweighted_vertices": 0,
+  "mouth_scale": [
+    0.7,
+    0.68
+  ],
+  "face_paint": {
+    "vertices": 7067,
+    "triangles": 14106,
+    "materials": 3,
+    "painted_features": 10,
+    "packed_face_images": 3,
+    "floating_face_vertices": 0
+  },
+  "storyboard_idle": {
+    "samples": 145,
+    "duration_seconds": 2.4,
+    "position_error_at_seam": 0,
+    "curve_error_at_seam": 0,
+    "endpoint_handle_vertical_error": 0,
+    "rendered_seam_max_pixel_difference": 0
+  },
+  "neck_scarf_fit": {
+    "sampled_poses": 145,
+    "step_frames": 0.5,
+    "analyzed_mouth_points": 49,
+    "view_directions": 15,
+    "hand_intersection_samples": 0,
+    "mouth_occlusion_rays": 0,
+    "wrap_contact_samples": 145,
+    "min_hand_vertex_to_scarf": 0.09719939529895782,
+    "min_mouth_point_to_scarf": 0.07160978019237518,
+    "loop_error": 0,
+    "vertices": 8144,
+    "triangles": 16256
+  },
+  "idle_footwork": {
+    "samples": 289,
+    "sample_step_frames": 0.25,
+    "worst_sole_to_floor_error": [
+      0.0003766799345612526,
+      62.5,
+      "Right"
+    ],
+    "worst_foot_step_between_samples": 0.0065995374243669495,
+    "max_support_pad_slip": {
+      "Left": 0.0038868692565031658,
+      "Right": 0.0038836869406122664
+    },
+    "max_support_bone_slip": {
+      "Left": 0.004047727752410441,
+      "Right": 0.003943176830290508
+    },
+    "foot_intersection_frames": [],
+    "scarf_arm_intersection_frames": [],
+    "body_off_both_feet_frames": [],
+    "loop_vertex_error": 0,
+    "loop_curve_error": 0,
+    "loop_handle_error": 0,
+    "poses": {
+      "1": {
+        "heel_roll_degrees": {
+          "Left": 0,
+          "Right": 15
+        },
+        "heel_height": {
+          "Left": 0.0561,
+          "Right": 0.156
+        },
+        "ground_contact": {
+          "Left": 0,
+          "Right": 0
+        }
+      },
+      "19": {
+        "heel_roll_degrees": {
+          "Left": 0,
+          "Right": 0
+        },
+        "heel_height": {
+          "Left": 0.0586,
+          "Right": 0.0586
+        },
+        "ground_contact": {
+          "Left": 0,
+          "Right": 0
+        }
+      },
+      "37": {
+        "heel_roll_degrees": {
+          "Left": 15,
+          "Right": 0
+        },
+        "heel_height": {
+          "Left": 0.156,
+          "Right": 0.0561
+        },
+        "ground_contact": {
+          "Left": 0,
+          "Right": 0
+        }
+      },
+      "48": {
+        "heel_roll_degrees": {
+          "Left": 12.857,
+          "Right": 0
+        },
+        "heel_height": {
+          "Left": 0.1384,
+          "Right": 0.0565
+        },
+        "ground_contact": {
+          "Left": 0,
+          "Right": 0
+        }
+      },
+      "60": {
+        "heel_roll_degrees": {
+          "Left": 0,
+          "Right": 0
+        },
+        "heel_height": {
+          "Left": 0.0586,
+          "Right": 0.0586
+        },
+        "ground_contact": {
+          "Left": 0,
+          "Right": 0
+        }
+      },
+      "67": {
+        "heel_roll_degrees": {
+          "Left": 0,
+          "Right": 12.157
+        },
+        "heel_height": {
+          "Left": 0.0566,
+          "Right": 0.1334
+        },
+        "ground_contact": {
+          "Left": 0,
+          "Right": 0
+        }
+      },
+      "73": {
+        "heel_roll_degrees": {
+          "Left": 0,
+          "Right": 15
+        },
+        "heel_height": {
+          "Left": 0.0561,
+          "Right": 0.156
+        },
+        "ground_contact": {
+          "Left": 0,
+          "Right": 0
+        }
+      }
+    },
+    "rendered_seam_max_pixel_difference": 0
+  },
+  "original_idle_comparison": {
+    "max_coordinate_difference": 7.152557373046875E-07,
+    "compared_frames": [
+      1,
+      18,
+      37,
+      48,
+      60,
+      73
+    ]
+  },
+  "movement": {
+    "Walk": {
+      "samples": 145,
+      "duration_seconds": 1.2,
+      "stride_distance": 0.8548387096774194,
+      "flight_samples": 0,
+      "max_swing_lift": 0.26041004061698914,
+      "floor_error": [
+        0.0001709461212158203,
+        20.25,
+        "Right"
+      ],
+      "max_contact_pad_drift": 0.0029786987957147737,
+      "foot_intersection": [],
+      "scarf_arm_intersection": [],
+      "left_foot_visually_detached": [],
+      "right_foot_visually_detached": [],
+      "both_feet_visually_detached": [],
+      "mouth_occlusion": [],
+      "loop_vertex_error": 0,
+      "loop_velocity_error": 4.58016636714631E-07,
+      "relative_to_nominal_travel": true
+    },
+    "Run": {
+      "samples": 97,
+      "duration_seconds": 0.8,
+      "stride_distance": 1.875,
+      "flight_samples": 10,
+      "max_swing_lift": 0.46969863772392273,
+      "floor_error": [
+        0.0004948675632476807,
+        22.25,
+        "Right"
+      ],
+      "max_contact_pad_drift": 0.009909721043024011,
+      "foot_intersection": [],
+      "scarf_arm_intersection": [],
+      "left_foot_visually_detached": [],
+      "right_foot_visually_detached": [],
+      "both_feet_visually_detached": [],
+      "mouth_occlusion": [],
+      "loop_vertex_error": 0,
+      "loop_velocity_error": 3.717905064926086E-07,
+      "relative_to_nominal_travel": true
+    },
+    "WalkBackward": {
+      "samples": 169,
+      "duration_seconds": 1.4,
+      "stride_distance": -0.617910447761194,
+      "flight_samples": 0,
+      "max_swing_lift": 0.24994808435440063,
+      "floor_error": [
+        0.0001256559044122696,
+        23.25,
+        "Left"
+      ],
+      "max_contact_pad_drift": 0.0026635368045787033,
+      "foot_intersection": [],
+      "scarf_arm_intersection": [],
+      "left_foot_visually_detached": [],
+      "right_foot_visually_detached": [],
+      "both_feet_visually_detached": [],
+      "mouth_occlusion": [],
+      "loop_vertex_error": 0,
+      "loop_velocity_error": 2.9336987836248163E-07,
+      "relative_to_nominal_travel": true
+    }
+  },
+  "idle_playback": {
+    "original_scene_range": [
+      1,
+      36
+    ],
+    "saved_scene_range": [
+      1,
+      72
+    ],
+    "closing_key": 73,
+    "mesh_difference_36_to_1": 0.5564409494400024,
+    "mesh_difference_72_to_1": 0.002465591998770833,
+    "mesh_difference_73_to_1": 0,
+    "all_action_curves_unchanged": true
+  },
+  "automatic_frame_range": {
+    "live_walk_to_run_to_walk": true,
+    "trusted_load": true,
+    "untrusted_load_does_not_execute": true,
+    "global_settings_unchanged": true,
+    "curves_unchanged": true,
+    "ranges": {
+      "Idle": [
+        1,
+        72
+      ],
+      "Walk": [
+        1,
+        36
+      ],
+      "Run": [
+        1,
+        24
+      ],
+      "WalkBackward": [
+        1,
+        42
+      ]
+    }
+  }
+}

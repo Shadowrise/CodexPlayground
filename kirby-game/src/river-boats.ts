@@ -58,7 +58,8 @@ export class RiverBoats {
   // Keep saved/gameplay size; fit each character's visual model under the canopy.
   const model=player.animationRoot.parent!;model.scale.setScalar(this.fitScale(player));this.fitted.set(player,model);
  }
- private fitScale(player:CharacterController){return Math.min(1,(player.isMetaKnight?.62:player.isPigeon?.7:.9)/player.actor.scale.x);}
+ private fitScale(player:CharacterController){return Math.min(1,(player.isKhlebushek?.60:player.isMetaKnight?.62:player.isPigeon?.7:.9)/player.actor.scale.x);}
+ private exitFit(player:CharacterController,phase:number){return T.MathUtils.lerp(this.fitScale(player),1,player.isKhlebushek?smooth((phase-.80)/.20):phase);}
  private unfit(player:CharacterController){this.fitted.get(player)?.scale.setScalar(1);this.fitted.delete(player);}
  private nearby(player:CharacterController){
   if(player.flight.active||player.roll.active||player.actor.position.y>1.3)return -1;
@@ -83,9 +84,9 @@ export class RiverBoats {
   this.ride={player,index,start:boatDistance(index,this.seconds),from:player.actor.position.clone(),elapsed:0};
   player.setActivity('Boat');player.swimming=false;showSwimRing(player.actor,false,0);this.fit(player);return true;
  }
- landing(position:T.Vector3,size=1){
+ landing(position:T.Vector3,size=1,start=2){
   const radius=Math.min(2,Math.max(.65,size*.6));
-  for(let r=2;r<=45;r+=.5)for(let i=0;i<32;i++){
+  for(let r=start;r<=45;r+=.5)for(let i=0;i<32;i++){
    const angle=i/32*Math.PI*2,p=new T.Vector3(position.x+Math.sin(angle)*r,0,position.z+Math.cos(angle)*r);
    if(insideMeadow(p,radius)&&dryGround(p.x,p.z,radius))return p;
   }
@@ -94,12 +95,16 @@ export class RiverBoats {
  savePosition(player:CharacterController){return this.ride?.player===player?this.landing(player.actor.position,player.savedSize):undefined;}
  disembark(){
   const r=this.ride;if(!r||r.leaving)return false;
-  const landing=this.landing(r.player.actor.position,r.player.savedSize);if(!landing)return false;
+  const size=r.player.savedSize;
+  const landing=this.landing(r.player.actor.position,size,r.player.isKhlebushek?Math.max(4,1.8*size+4):2);if(!landing)return false;
   r.leaving=landing;r.elapsed=0;r.from.copy(r.player.actor.position);return true;
  }
  cancel(){if(this.ride){this.unfit(this.ride.player);this.ride.player.setActivity('Idle');this.ride=undefined;}}
  private poseRider(index:number,player:CharacterController){
-  const b=this.boats[index];this.fit(player);this.seatPosition.copy(seat);if(player.isMetaKnight)this.seatPosition.y=.57;this.seatPosition.applyQuaternion(b.quaternion).add(b.position);
+  const b=this.boats[index];this.fit(player);this.seatPosition.copy(seat);
+  if(player.isMetaKnight)this.seatPosition.y=.57;
+  if(player.isKhlebushek)this.seatPosition.set(0,.595-.22*player.actor.scale.x*this.fitScale(player),-.10);
+  this.seatPosition.applyQuaternion(b.quaternion).add(b.position);
   player.actor.position.copy(this.seatPosition);player.actor.quaternion.copy(b.quaternion);player.yaw=b.rotation.y;
   if(!player.hasNativeAnimations)this.sittingPose(player.actor);
  }
@@ -108,7 +113,7 @@ export class RiverBoats {
   for(const [index,player] of riders)if(this.boats[index]){
    const phase=phases?.get(index)??1;
    if(phase>=1)this.poseRider(index,player);
-   else {this.fit(player);if(phase<0)this.fitted.get(player)?.scale.setScalar(T.MathUtils.lerp(this.fitScale(player),1,-phase));}
+   else {this.fit(player);if(phase<0)this.fitted.get(player)?.scale.setScalar(this.exitFit(player,-phase));}
   }
  }
  update(dt:number,seconds:number,camera?:T.Vector3){
@@ -124,12 +129,12 @@ export class RiverBoats {
   const r=this.ride;if(!r)return;
   r.elapsed+=dt;r.player.mixer.update(dt);
   if(r.leaving){
-   const t=smooth(r.elapsed/.7);r.player.actor.position.lerpVectors(r.from,r.leaving,t);r.player.actor.position.y+=Math.sin(Math.PI*t)*1.3;
-   this.fitted.get(r.player)?.scale.setScalar(T.MathUtils.lerp(this.fitScale(r.player),1,t));
+   const t=smooth(r.elapsed/.7);r.player.actor.position.lerpVectors(r.from,r.leaving,t);r.player.actor.position.y+=Math.sin(Math.PI*t)*(r.player.isKhlebushek?.53:1.3);
+   this.fitted.get(r.player)?.scale.setScalar(this.exitFit(r.player,t));
    if(t===1){this.unfit(r.player);r.player.surfaceY=0;r.player.actor.rotation.set(0,r.player.yaw,0);r.player.setActivity('Idle');this.ride=undefined;}return;
   }
   this.poseRider(r.index,r.player);
-  const t=smooth(r.elapsed/.55);r.player.actor.position.lerpVectors(r.from,this.seatPosition,t);r.player.actor.position.y+=Math.sin(Math.PI*t)*.7;
+  const t=smooth(r.elapsed/.55);r.player.actor.position.lerpVectors(r.from,this.seatPosition,t);r.player.actor.position.y+=Math.sin(Math.PI*t)*(r.player.isKhlebushek?.55:.7);
   if(boatDistance(r.index,seconds)-r.start>=BOAT_ROUTE_LENGTH*BOAT_QUEST_FRACTION)awardFirst(r.player,'boat');
  }
 }

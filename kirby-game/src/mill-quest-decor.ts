@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {khlebushekCarry} from './khlebushek';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {MILL_INTAKE,MILL_BRANCHES,MILL_BAGS,MILL_HOPPER,MILL_COLORS,millWorking,type MillQuest} from './mill-quest';
 import {pigeonCarryGrip} from './pigeon-carry';
@@ -84,10 +85,11 @@ export class MillQuestDecor {
  update(q:MillQuest,now:number,owner?:T.Object3D,pressure?:number){
   const seconds=now/1000;
   // Meta Knight uses his free left fist; the sword grip stays authored.
-  const knightHand=owner?.getObjectByName('Left_hand_attachment');
+  const nativeHand=owner&&khlebushekCarry(owner)?.hand;
+  const knightHand=!nativeHand?owner?.getObjectByName('Left_hand_attachment'):undefined;
   const arm=owner?.getObjectByName('Right_arm') as T.Mesh|undefined;
   const wing=owner?.getObjectByName('Right_wing');
-  if(q.carried>=0&&owner&&q.stage==='bags'){
+  if(q.carried>=0&&owner&&!nativeHand&&q.stage==='bags'){
    const shoulder=owner.getObjectByName(knightHand?'Left_shoulder':'Right_shoulder');if(shoulder)shoulder.rotation.set(-.38,-.3,.24);
    owner.updateWorldMatrix(true,true);
   }
@@ -98,7 +100,10 @@ export class MillQuestDecor {
    if(q.carried===i&&owner){
     const size=Math.max(1,owner.scale.x),bagSize=Math.max(.65,size*.55);
     b.scale.setScalar(bagSize);b.quaternion.copy(owner.quaternion);
-    if(knightHand){
+    if(nativeHand){
+     nativeHand.getWorldPosition(this.scratch);b.position.copy(this.group.worldToLocal(this.scratch));
+     b.position.y-=1.19*bagSize;
+    }else if(knightHand){
      knightHand.getWorldPosition(this.scratch);this.group.worldToLocal(this.scratch);b.position.copy(this.scratch);b.position.y-=1.19*bagSize;
     }else if(arm?.geometry){
      if(!arm.geometry.boundingBox)arm.geometry.computeBoundingBox();

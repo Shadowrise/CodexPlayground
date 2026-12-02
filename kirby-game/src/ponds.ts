@@ -41,6 +41,7 @@ export function makeSwimRing(){
 export function showSwimRing(actor:T.Group,visible:boolean,time:number){
  let ring=actor.getObjectByName('Rainbow swim ring');
  if(!ring&&visible){ring=makeSwimRing();actor.add(ring);}if(!ring)return;
+ if(visible&&actor.children.some(child=>child.userData.character==='khlebushek'))ring.scale.setScalar(1.16);
  ring.visible=visible;if(visible)ring.rotation.set(.035*Math.sin(time*2),0,.035*Math.cos(time*2.4));
 }
 export class Ponds {

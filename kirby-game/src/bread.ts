@@ -2,6 +2,7 @@ import * as T from 'three';
 import {breadCarryScale,breadPosition,newBread,holdsBread,normalizeBread,type BreadState} from './bread-state';
 import {softMist,softMistMaterial} from './soft-mist';
 import {posePigeonCarryWing} from './pigeon-carry';
+import {khlebushekCarry} from './khlebushek';
 
 function sparkleTexture(){
  const size=64,pixels=new Uint8Array(size*size*4);
@@ -24,6 +25,7 @@ export class BreadWorld{
  private mist:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;
  private halfThickness=.15;
  private scratch=new T.Vector3();
+ private carryOffset=new T.Vector3();
  private extraWorlds:BreadWorld[]=[];
  private modelTemplate?:T.Object3D;
  get loaves():T.Object3D[]{return [this.loaf,...this.extraWorlds.flatMap(world=>world.loaves)];}
@@ -57,6 +59,12 @@ export class BreadWorld{
   const held=!!b.owner,scale=owner?breadCarryScale(owner.scale.x):b.scale;
   this.loaf.visible=b.active!==false&&(!held||!!owner);this.aura.visible=this.loaf.visible&&!b.offering;this.loaf.scale.setScalar(scale);
   if(owner){
+   const nativeHand=khlebushekCarry(owner)?.hand;
+   if(nativeHand){
+    nativeHand.getWorldPosition(this.loaf.position);
+    this.loaf.position.add(this.carryOffset.set(-.27*scale,.30*scale,(this.halfThickness+.012)*scale).applyQuaternion(owner.quaternion));
+    this.loaf.quaternion.copy(owner.quaternion);
+   }else{
    // The sword stays in the right fist; the free gauntlet carries the loaf.
    const knightHand=owner.getObjectByName('Left_hand_attachment');
    const shoulder=owner.getObjectByName(knightHand?'Left_shoulder':'Right_shoulder'),wing=owner.getObjectByName('Right_wing');
@@ -73,6 +81,7 @@ export class BreadWorld{
    }
    else this.scratch.set(1.3*owner.scale.x,.9*owner.scale.x,.25*owner.scale.x).applyQuaternion(owner.quaternion).add(owner.position);
    this.loaf.position.copy(this.scratch).add(new T.Vector3(.18*scale,.42*scale,.16*scale).applyQuaternion(owner.quaternion));this.loaf.quaternion.copy(owner.quaternion);
+   }
   }else{
    this.loaf.position.fromArray(breadPosition(b,now));this.loaf.position.y+=this.halfThickness*scale;this.loaf.rotation.set(-Math.PI/2,0,b.yaw);
   }

@@ -80,6 +80,7 @@ export function makeBoat(index:number){
  const group=new T.Group();group.name=`River boat ${index+1}`;
  const shell=new T.Mesh(hull,index===META_KNIGHT_BOAT?metaKnightPaint:paints[index]),trim=new T.Mesh(details,woodMaterial),umbrella=new T.Mesh(umbrellas[index],canopyMaterial);
  shell.name='Boat hull';
+ trim.name='Boat deck, seat and fittings';umbrella.name='Boat umbrella and ribs';
  group.add(shell,trim,umbrella);
  if(index===META_KNIGHT_BOAT){
   group.name='Meta Knight river boat';

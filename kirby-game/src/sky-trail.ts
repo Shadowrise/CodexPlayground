@@ -85,7 +85,10 @@ export class SkyTrail{
   this.moving.update();
   this.star.rotation.y+=dt*.8;this.star.position.y=PLATFORMS.at(-1)!.y+2+Math.sin(this.time*2)*.22;this.star.visible=!c?.achievements.has('skyStar');
   const rider=this.rider,t=this.travel;if(!rider||!t)return;
-  t.elapsed+=dt;rider.mixer.update(dt);
+  t.elapsed+=dt;
+  const uAir=Math.min(1,Math.max(0,(t.elapsed-.73)/t.duration));
+  if(rider.isKhlebushek)rider.sampleActivity('Trampoline',t.elapsed<.55?0:t.elapsed<.73?.30*(t.elapsed-.55)/.18:.30+.70*uAir,dt);
+  else rider.mixer.update(dt);
   // First land on the fabric, compress it, then launch from its centre.
   if(t.elapsed<.55){const u=t.elapsed/.55;rider.actor.position.lerpVectors(t.from,t.pad,u);rider.actor.position.y+=Math.sin(u*Math.PI)*1.4;return;}
   const fabric=t.trampoline.getObjectByName('Spring pad')!;

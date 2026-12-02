@@ -8,6 +8,9 @@ export const russianLabels:Readonly<Record<string,string>>=Object.assign(Object.
 });
 /** Russian source strings stay stable: saves and network messages use their original IDs. */
 export const translations: Record<string, readonly [string, string]> = {
+ '{0} увидел вкусняшку. Самое время пообедать!':['{0} spotted a tasty treat. Lunchtime!','{0} зърна нещо вкусно. Време е за обяд!'],
+ '{0} накушался, пора прикорнуть!':['{0} is full. Time for a nap!','{0} се наяде. Време е за дрямка!'],
+ '{0} упустил обед. Кто приделал булочке ножки?!':['{0} missed lunch. Who gave that bun legs?!','{0} изпусна обяда си. Кой сложи крачета на тази питка?!'],
  'Перышки Мета Пиджи':["Meta Pidgie's feathers",'Перата на Мета Пиджи'],
  'Угостите хлебом всех голубей на поляне':['Feed bread to every pigeon in the meadow','Нахранете с хляб всички гълъби на поляната'],
  'Все друзья сыты! Портал Мета Пиджи открыт!':['All friends are fed! Meta Pidgie’s portal is open!','Всички приятели са сити! Порталът на Мета Пиджи е отворен!'],
@@ -433,6 +436,7 @@ export const translations: Record<string, readonly [string, string]> = {
  "Дикий Рыжик внимательно смотрит на {0}. Что-то его очень заинтересовало.":["Wild Ginger watches {0} closely. Something has really caught his interest.","Дивият Рижко гледа внимателно {0}. Нещо силно привлече интереса му."],
  "{0} угостил дикого Рыжика хлебушком, теперь Рыжик его лучший друг.":["{0} gave wild Ginger some bread. Ginger is now their best friend.","{0} почерпи дивия Рижко с хлебче. Сега Рижко е най-добрият му приятел."],
  'Курлык':['Coo King','Гуругурко'],
+ 'Хлебушек':['Bready','Хлебчо'],
  'Дикий Курлык':['Wild Coo King','Дивият Гуругурко'],
  'Курлык носит все цвета радуги и корону, но в его королевстве не хватает одного сокровища — тёплого подношения с хрустящей корочкой. Говорят, щедрых гостей он принимает в свою стаю.':['Coo King wears every colour of the rainbow and a crown, yet his kingdom is missing one treasure: a warm offering with a crunchy crust. They say generous visitors are welcomed into his flock.','Гуругурко носи всички цветове на дъгата и корона, но в кралството му липсва едно съкровище — топъл дар с хрупкава коричка. Казват, че приема щедрите гости в ятото си.'],
  'E — Угостить дикого Курлыка':['E — Give bread to wild Coo King','E — Почерпи дивия Гуругурко'],

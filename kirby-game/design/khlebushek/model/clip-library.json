@@ -1,0 +1,453 @@
+{
+  "fps": 30,
+  "forward": "+Z in glTF, -Y in Blender",
+  "clips": {
+    "Idle": {
+      "loop": true,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 2.4,
+      "poseFrames": [
+        1,
+        37,
+        60
+      ],
+      "playbackEnd": 72
+    },
+    "Walk": {
+      "loop": true,
+      "status": "active",
+      "motion": "speedMatchedInPlace",
+      "duration": 1.2,
+      "poseFrames": [
+        1,
+        12,
+        19
+      ],
+      "playbackEnd": 36,
+      "strideDistance": 0.8548387096774194
+    },
+    "Run": {
+      "loop": true,
+      "status": "active",
+      "motion": "speedMatchedInPlace",
+      "duration": 0.8,
+      "poseFrames": [
+        4,
+        12,
+        15
+      ],
+      "playbackEnd": 24,
+      "strideDistance": 1.875
+    },
+    "WalkBackward": {
+      "loop": true,
+      "status": "active",
+      "motion": "speedMatchedInPlace",
+      "duration": 1.4,
+      "poseFrames": [
+        1,
+        15,
+        22
+      ],
+      "playbackEnd": 42,
+      "strideDistance": -0.617910447761194
+    },
+    "RotateLeft": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorYaw",
+      "duration": 0.8,
+      "poseFrames": [
+        1,
+        13,
+        19
+      ],
+      "playbackEnd": 24
+    },
+    "RotateRight": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorYaw",
+      "duration": 0.8,
+      "poseFrames": [
+        1,
+        13,
+        19
+      ],
+      "playbackEnd": 24
+    },
+    "Jump": {
+      "loop": false,
+      "status": "active",
+      "motion": "actorTrajectory",
+      "duration": 0.7,
+      "poseFrames": [
+        4,
+        12,
+        20
+      ],
+      "playbackEnd": 22
+    },
+    "Fly": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorTrajectory",
+      "duration": 1.0,
+      "poseFrames": [
+        1,
+        16,
+        24
+      ],
+      "playbackEnd": 30
+    },
+    "Swim": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorWaterline",
+      "duration": 1.5333333,
+      "poseFrames": [
+        1,
+        25,
+        36
+      ],
+      "playbackEnd": 46
+    },
+    "Dash": {
+      "loop": false,
+      "status": "active",
+      "motion": "actorTrajectory",
+      "duration": 0.7,
+      "poseFrames": [
+        4,
+        10,
+        20
+      ],
+      "playbackEnd": 22
+    },
+    "Push": {
+      "loop": false,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 0.6333333,
+      "poseFrames": [
+        5,
+        8,
+        18
+      ],
+      "playbackEnd": 20,
+      "events": {
+        "contactSeconds": 0.23
+      }
+    },
+    "Roll": {
+      "loop": false,
+      "status": "active",
+      "motion": "actorKnockback",
+      "duration": 0.9666667,
+      "poseFrames": [
+        5,
+        15,
+        28
+      ],
+      "playbackEnd": 30
+    },
+    "Hello": {
+      "loop": false,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 2.7,
+      "poseFrames": [
+        14,
+        25,
+        48
+      ],
+      "playbackEnd": 82
+    },
+    "Joy": {
+      "loop": false,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 2.4,
+      "poseFrames": [
+        14,
+        25,
+        38
+      ],
+      "playbackEnd": 73
+    },
+    "Fear": {
+      "loop": false,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 2.4,
+      "poseFrames": [
+        11,
+        21,
+        42
+      ],
+      "playbackEnd": 73
+    },
+    "Anger": {
+      "loop": false,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 2.4,
+      "poseFrames": [
+        13,
+        26,
+        52
+      ],
+      "playbackEnd": 73
+    },
+    "Sad": {
+      "loop": false,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 2.4,
+      "poseFrames": [
+        15,
+        38,
+        58
+      ],
+      "playbackEnd": 73
+    },
+    "Sitting": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorSeat",
+      "duration": 3.2,
+      "poseFrames": [
+        1,
+        29,
+        53
+      ],
+      "playbackEnd": 96
+    },
+    "Sleep": {
+      "loop": true,
+      "status": "active",
+      "motion": "authoredBedPosture",
+      "duration": 4.1,
+      "poseFrames": [
+        1,
+        50,
+        94
+      ],
+      "playbackEnd": 123
+    },
+    "Wake": {
+      "loop": false,
+      "status": "active",
+      "motion": "authoredBedPosture",
+      "duration": 2.0,
+      "poseFrames": [
+        1,
+        30,
+        61
+      ],
+      "playbackEnd": 61
+    },
+    "Climb": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorLadder",
+      "duration": 1.3,
+      "poseFrames": [
+        1,
+        11,
+        21
+      ],
+      "playbackEnd": 39
+    },
+    "Lookout": {
+      "loop": true,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 3.7,
+      "poseFrames": [
+        1,
+        39,
+        74
+      ],
+      "playbackEnd": 111
+    },
+    "Swing": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorSwing",
+      "duration": 2.8,
+      "poseFrames": [
+        1,
+        21,
+        43
+      ],
+      "playbackEnd": 84
+    },
+    "LeafDive": {
+      "loop": false,
+      "status": "active",
+      "motion": "actorTrajectory",
+      "duration": 2.7,
+      "poseFrames": [
+        12,
+        41,
+        70
+      ],
+      "playbackEnd": 82
+    },
+    "Cart": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorCart",
+      "duration": 2.4,
+      "poseFrames": [
+        1,
+        21,
+        41
+      ],
+      "playbackEnd": 72
+    },
+    "Boat": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorBoat",
+      "duration": 3.2,
+      "poseFrames": [
+        1,
+        25,
+        61
+      ],
+      "playbackEnd": 96
+    },
+    "Balloon": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorBalloon",
+      "duration": 3.2,
+      "poseFrames": [
+        1,
+        25,
+        66
+      ],
+      "playbackEnd": 96
+    },
+    "FireflyRide": {
+      "loop": true,
+      "status": "active",
+      "motion": "actorMount",
+      "duration": 2.4,
+      "poseFrames": [
+        1,
+        25,
+        51
+      ],
+      "playbackEnd": 72
+    },
+    "Trampoline": {
+      "loop": false,
+      "status": "active",
+      "motion": "actorTrajectory",
+      "duration": 1.2,
+      "poseFrames": [
+        7,
+        14,
+        31
+      ],
+      "playbackEnd": 37
+    },
+    "Eat": {
+      "loop": false,
+      "status": "active",
+      "motion": "localPose",
+      "duration": 1.5,
+      "poseFrames": [
+        15,
+        27,
+        34
+      ],
+      "playbackEnd": 46,
+      "events": {
+        "pullSeconds": 0.18,
+        "biteSeconds": 0.95
+      }
+    },
+    "Attack": {
+      "loop": false,
+      "status": "archive",
+      "motion": "localPose",
+      "duration": 0.9,
+      "poseFrames": [
+        8,
+        14,
+        25
+      ],
+      "playbackEnd": 28
+    },
+    "Death": {
+      "loop": false,
+      "status": "archive",
+      "motion": "localFall",
+      "duration": 1.4333333,
+      "poseFrames": [
+        10,
+        23,
+        44
+      ],
+      "playbackEnd": 44
+    },
+    "CarryBread": {
+      "loop": true,
+      "status": "overlay",
+      "motion": "overlayUpperBody",
+      "duration": 1.2,
+      "poseFrames": [
+        1,
+        10,
+        19
+      ],
+      "playbackEnd": 36,
+      "overlayBoneNames": [
+        "Right_shoulder",
+        "Right_arm_anchor"
+      ]
+    },
+    "DuelDazed": {
+      "loop": true,
+      "status": "overlay",
+      "motion": "localPose",
+      "duration": 2.4,
+      "poseFrames": [
+        1,
+        19,
+        49
+      ],
+      "playbackEnd": 72
+    }
+  },
+  "faceAtlas": {
+    "material": "MyakishFaceAtlas",
+    "columns": 4,
+    "rows": 2,
+    "tileSize": 256,
+    "padding": 6,
+    "tiles": [
+      "default",
+      "cheeks",
+      "eyes",
+      "eyelids",
+      "brows",
+      "spirals"
+    ],
+    "mouthBone": "Myakish_face",
+    "browBone": "Myakish_brows",
+    "eyelidBone": "Right_eyelid_pivot"
+  },
+  "attachments": {
+    "bread": "Right_hand_attachment",
+    "leftHand": "Left_hand_attachment",
+    "fruit": "Myakish_mouth",
+    "seat": "Myakish_seat"
+  },
+  "asset": "khlebushek-animated.glb"
+}

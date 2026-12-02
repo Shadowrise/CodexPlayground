@@ -23,7 +23,8 @@ export class Balloons {
   private approach?:{npc:KirbyNpc;balloon:Balloon;health:number;elapsed:number};
   get riding(){return this.balloons.some(b=>b.passenger instanceof CharacterController);}
   owns(npc:KirbyNpc){return this.approach?.npc===npc || this.balloons.some(b=>b.passenger===npc);}
-  savePosition(passenger:Passenger){const b=this.balloons.find(b=>b.passenger===passenger);return b?this.dock(b.station,this.balloons.indexOf(b)).add(new T.Vector3(0,-.28,Math.max(6,passenger.actor.scale.x*.95+3))):undefined;}
+  private exitDistance(passenger:Passenger){return Math.max(6,passenger.actor.scale.x*(passenger instanceof CharacterController&&passenger.isKhlebushek?1.52:.95)+3);}
+  savePosition(passenger:Passenger){const b=this.balloons.find(b=>b.passenger===passenger);return b?this.dock(b.station,this.balloons.indexOf(b)).add(new T.Vector3(0,-.28,this.exitDistance(passenger))):undefined;}
   private dock(station:number,index:number){const site=BALLOON_SITES[station];return new T.Vector3(site.x+(index-1)*12,.28,site.z);}
   constructor(private sound:(kind:BalloonSound,position:T.Vector3)=>void=()=>{},private random= Math.random){
     this.group.name='Three colourful balloon ports';
@@ -168,12 +169,22 @@ export class Balloons {
       b.flame.visible=burning;b.flame.scale.y=1+.18*Math.sin(this.clock*29);
       if(burning && this.clock>=b.nextSound){this.sound('burner',b.group.position);b.nextSound=this.clock+3.5;}
       const p=b.passenger;if(!p)continue;
-      fitRider(p,1,b.phase==='boarding'?smooth(b.time):b.phase==='exiting'?1-smooth(b.time):1);
+      const bread=p instanceof CharacterController&&p.isKhlebushek,transfer=smooth(b.time);
+      if(bread){
+        if(b.phase==='boarding')fitRider(p,.72,smooth(b.time/.25));
+        else if(b.phase==='exiting')fitRider(p,T.MathUtils.lerp(.78,.72,smooth(b.time/.25)),1-smooth((transfer-.78)/.22));
+        else fitRider(p,T.MathUtils.lerp(.72,.78,smooth(b.time/.22)));
+      }else fitRider(p,1,b.phase==='boarding'?transfer:b.phase==='exiting'?1-transfer:1);
       p.mixer.update(dt);b.group.updateWorldMatrix(true,false);
       const basket=b.group.localToWorld(new T.Vector3(0,.24,0));
-      if(b.phase==='boarding')p.actor.position.lerpVectors(b.from,basket,smooth(b.time));
-      else if(b.phase==='exiting')p.actor.position.lerpVectors(basket,this.dock(b.station,index).add(new T.Vector3(0,-.28,Math.max(6,p.actor.scale.x*.95+3))),smooth(b.time));
+      const cross=bread?smooth((b.time-.23)/.54):transfer;
+      if(b.phase==='boarding')p.actor.position.lerpVectors(b.from,basket,cross);
+      else if(b.phase==='exiting')p.actor.position.lerpVectors(basket,this.dock(b.station,index).add(new T.Vector3(0,-.28,this.exitDistance(p))),cross);
       else p.actor.position.copy(basket);
+      if(bread&&(b.phase==='boarding'||b.phase==='exiting')){
+        const lift=smooth(b.time/.23)*(1-smooth((b.time-.77)/.23));
+        p.actor.position.y=T.MathUtils.lerp(p.actor.position.y,b.group.position.y+1.44,lift);
+      }
       const heading=Math.atan2(b.end.x-b.start.x,b.end.z-b.start.z);
       p.yaw+=Math.atan2(Math.sin(heading-p.yaw),Math.cos(heading-p.yaw))*(1-Math.exp(-dt*2));p.actor.rotation.set(b.group.rotation.x,p.yaw,b.group.rotation.z);
       if(!(p instanceof CharacterController)||!p.hasNativeAnimations)for(const side of ['Left','Right']){const arm=p.actor.getObjectByName(`${side}_shoulder`);if(arm){arm.rotation.x=-.25;arm.rotation.z=(side==='Left'?-1:1)*(.35+.07*Math.sin(this.clock*2));}}
