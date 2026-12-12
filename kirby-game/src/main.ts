@@ -76,6 +76,7 @@ import { watchPlayerCount } from './player-count';
 import { TaskList,taskDestination } from './tasks';
 import { awardFirst, scoreOf, SCORE_ACTIONS, achievementPoints } from './score';
 import {SoloHistory} from './solo-history';
+import {GAME_SERVER,gameRequest} from './game-transport';
 import {deviceInfo} from './history-types';
 import { normalizePlayerName, readPlayerName, rememberPlayerName } from './player-name';
 import { FpsCounter } from './fps';
@@ -244,7 +245,7 @@ let lastStarRequest=0;
 const appliedRides=new Map<string,ActorState>();
 let rosterSignature='';
 const remoteStatRows=new Map<string,HTMLElement>();
-const serverUrl=import.meta.env.VITE_GAME_SERVER_URL || (import.meta.env.DEV?'http://127.0.0.1:8787':'https://kirby-game-server.kirby-game-server.workers.dev');
+const serverUrl=import.meta.env.VITE_GAME_SERVER_URL || (import.meta.env.DEV?'http://127.0.0.1:8787':GAME_SERVER);
 const startupCard=document.createElement('div');startupCard.className='selection-card';startupCard.id='startup-menu';startupCard.hidden=false;
 startupCard.innerHTML='<div class="welcome-heading"><h2 class="game-title">Кирби: Полянка друзей</h2></div>';
 startupCard.querySelector('.welcome-heading')!.append(createLanguageSwitcher());
@@ -320,10 +321,10 @@ saveButton.addEventListener('click',async()=>{
 const startButton = document.querySelector<HTMLButtonElement>('#start-game')!;
 startButton.disabled=false;startButton.textContent=t('На поляну →');
 startButton.addEventListener('click',()=>{void startGame();});
-async function startGame(){
+async function startGame(renew=false){
  if(entryPending||playing||joiningSession||!pendingSave&&(selectionCard.hidden||characterUnlocks.isLocked(selected[0]))||!requirePlayerName())return;
  entryPending=true;
- const generation=selectionGeneration,waiting=!startupComplete;
+ const generation=selectionGeneration,waiting=!startupComplete||renew;
  try{
   if(waiting)document.dispatchEvent(new Event('kirby-entry-loading'));
   // Only unlock audio in the gesture. Paint feedback before synthesizing sounds.
@@ -332,7 +333,7 @@ async function startGame(){
   sounds.start();
   await ready;
   if(generation!==selectionGeneration)return;
-  await enterGame();
+  await enterGame(renew);
  }catch(error){
   if(!startupFailed){pendingSave=undefined;selectionMessage.textContent=t(error instanceof Error?error.message:String(error));selectionMessage.hidden=false;}
  }finally{
@@ -385,7 +386,7 @@ let checkingVariants=false;
 async function refreshVariantAvailability(){
  if(!networkIntent||playing||selectionCard.hidden||checkingVariants)return;
  checkingVariants=true;const generation=selectionGeneration;
- try{const response=await fetch(`${serverUrl.replace(/\/$/,'')}/room`,{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!response.ok)return;const room=await response.json();if(generation!==selectionGeneration||!networkIntent||playing||selectionCard.hidden||!Array.isArray(room.occupiedVariants))return;
+ try{const room=await gameRequest(serverUrl,'/room',{cache:'no-store'});if(generation!==selectionGeneration||!networkIntent||playing||selectionCard.hidden||!Array.isArray(room?.occupiedVariants))return;
  const buttons=[...variantGrid.querySelectorAll<HTMLButtonElement>('button')];buttons.forEach((b,i)=>{b.disabled=room.occupiedVariants.includes(i);b.dataset.occupied=String(b.disabled);});
  updateVariantLocks();
  if(buttons[KIRBY_VARIANTS.indexOf(selected)].disabled||characterUnlocks.isLocked(selected[0]))buttons.find((b,i)=>!b.disabled&&!characterUnlocks.isLocked(KIRBY_VARIANTS[i][0]))?.click();
@@ -991,17 +992,20 @@ void loadCharacter().then(async()=>{
   performance.mark('kirby-graphics-ready');
   startupComplete=true;resolveStartup();
 }).catch(error=>{startupFailed=true;rejectStartup(error);});
-async function enterGame(){
+async function enterGame(renew=false){
   if (!startupComplete || !loadedModel || playing || joiningSession || !pendingSave&&(selectionCard.hidden || characterUnlocks.isLocked(selected[0])) || !requirePlayerName()) return;
   lockedCharacterTooltip.hide();
   const generation=selectionGeneration;
   selectionMessage.hidden=true;selectionMessage.textContent='';
   if(networkIntent){
     startButton.disabled=true;startButton.textContent=t('Подключаемся…');
+    document.querySelector('#loading-detail')!.textContent=t('Подключаемся…');
     const session=joiningSession=new NetworkSession();
     session.onPigeonsCleared=()=>pigeonFlock?.clear();
     try{
-      await session.connect(serverUrl,KIRBY_VARIANTS.indexOf(selected),nameInput.value,historyDevice());
+      // Let the room release the old socket before reusing its name and colour.
+      if(renew){await new Promise(resolve=>setTimeout(resolve,750));if(generation!==selectionGeneration)return;}
+      await session.connect(serverUrl,KIRBY_VARIANTS.indexOf(selected),nameInput.value,historyDevice(),renew);
       if(generation!==selectionGeneration){session.close();return;}
       network=session;if(session.resume)selected=KIRBY_VARIANTS[session.resume.variant];
     }
@@ -1071,7 +1075,12 @@ async function enterGame(){
     remotePlayers=new RemotePlayers(scene,loadedModel,loadedPigeon,loadedMetaKnight,model=>metaKnightReflections?.add(model),loadedSnowball,loadedPlumages,loadedKhlebushek);saveButton.hidden=saveMessage.hidden=true;leaveOnline.hidden=false;onlineRoster.hidden=true;
     knownFruits=new Set(network.room.fruits.flatMap((owner,i)=>owner?[i]:[]));fruits.restore(network.room.fruits.map(Boolean),network.room.fruits.filter(x=>x?.startsWith('npc:')).length);
     fruits.claim=(index,eater)=>network!.event({type:'fruit',index,...(eater===character?{}:{npc:npcs.indexOf(eater as KirbyNpc)})});
-    network.onDisconnect=reason=>{tutorial.cancel();if(network?.room.festival&&network.serverNow>=network.room.festival.endsAt){leaveOnline.click();return;}playerHostBadge.hidden=true;keys.clear();stopDragging();playing=false;onlineRoster.textContent=t(reason);onlineRoster.hidden=false;audioPanel.hidden=false;controlsPanel.hidden=false;};
+    network.onDisconnect=(reason,renew)=>{
+     tutorial.cancel();if(network?.room.festival&&network.serverNow>=network.room.festival.endsAt){leaveOnline.click();return;}
+     // Reuse the normal room restore path, including a possible host change.
+     if(renew&&!entryPending&&playing){returnToMenu();networkIntent=true;showCharacterSelection();void startGame(true);return;}
+     playerHostBadge.hidden=true;keys.clear();stopDragging();playing=false;onlineRoster.textContent=t(reason);onlineRoster.hidden=false;audioPanel.hidden=false;controlsPanel.hidden=false;
+    };
     network.onEmote=(emote,id)=>sounds.playEmote(emote,isPigeonVariant(KIRBY_VARIANTS[network!.actors.get(id)?.variant??0]?.[0]));
     network.onFlowerNote=index=>{musicalFlowers.play(index,performance.now()/1000);playFlowerSound(index);};
     network.onFlowerComplete=()=>{if(character)awardFirst(character,'flowers');};

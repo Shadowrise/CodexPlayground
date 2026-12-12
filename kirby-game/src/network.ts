@@ -14,7 +14,9 @@ import {newSealProgress,normalizeSealProgress} from './meta-knight-seal-state';
 import type {PlayerEmote} from './emotes';
 import type {LogEntry} from './world-log';
 import type {DeviceInfo} from './history-types';
+import {relayOrigin} from './game-transport';
 import {BUILD,PROTOCOL,type ActorState,type WorldState,type RoomState,type Event,type ServerMessage} from './network-protocol';
+class ConnectionFailure extends Error{}
 export class NetworkSession{
  log:LogEntry[]=[];
  readonly actorSnapshots=new Map<string,PlayerSnapshots>();
@@ -33,7 +35,7 @@ export class NetworkSession{
  private numberStartPending=false;private numberStep='';
  get numberStarting(){return this.numberStartPending;}
  onCentipedeProgress?:(points:number,completed:boolean)=>void;onCentipedeBump?:(direction:number[])=>void;
- onHit?:(actor:ActorState,target:string)=>void;onStar?:()=>void;onResize?:(size:number)=>void;onDisconnect?:(reason:string)=>void;
+ onHit?:(actor:ActorState,target:string)=>void;onStar?:()=>void;onResize?:(size:number)=>void;onDisconnect?:(reason:string,renew?:boolean)=>void;
  private socket?:WebSocket;private events:Event[]=[];private elapsed=0;private worldElapsed=0;private lastActor='';private heartbeat?:ReturnType<typeof setInterval>;
  private locks=new Map<string,(ok:boolean)=>void>();private closed=false;
  private worldSnapshot?:()=>WorldState;
@@ -61,11 +63,21 @@ export class NetworkSession{
   const flock=new Map(this.room.pigeonFlock?.map(b=>[b.id,b]));
   for(const c of checkpoints){const bird=flock.get(c.id);if(bird)bird.checkpoint=c;}
  }
- async connect(base:string,variant:number,name:string,device?:DeviceInfo){return new Promise<void>((resolve,reject)=>{
+ async connect(base:string,variant:number,name:string,device?:DeviceInfo,renew=false,relay=relayOrigin(base)){
+  if(renew&&relay)return this.join(relay,variant,name,device,12000,true);
+  try{await this.join(base,variant,name,device,relay?4000:12000);}
+  catch(error){
+   // Never race two joins with the same name or retry an explicit room rejection.
+   if(!relay||this.closed||this.id||!(error instanceof ConnectionFailure))throw error;
+   this.socket?.close();
+   await this.join(relay,variant,name,device,8000,true);
+  }
+ }
+ private join(base:string,variant:number,name:string,device:DeviceInfo|undefined,ms:number,proxied=false){return new Promise<void>((resolve,reject)=>{
   const url=new URL(base);url.protocol=url.protocol==='https:'?'wss:':'ws:';url.pathname='/ws';url.searchParams.set('build',BUILD);url.searchParams.set('variant',String(variant));url.searchParams.set('name',name);
   if(device)url.searchParams.set('device',JSON.stringify(device));
-  const s=this.socket=new WebSocket(url),timeout=setTimeout(()=>{s.close();reject(Error('Сервер не ответил. Попробуй подключиться ещё раз.'));},12000);
-  s.onmessage=e=>{if(this.closed||e.data==='pong')return;let m:ServerMessage;try{m=JSON.parse(e.data);}catch{return;}
+  const s=this.socket=new WebSocket(url),timeout=setTimeout(()=>{reject(new ConnectionFailure('Сервер не ответил. Попробуй подключиться ещё раз.'));s.close();},ms);
+  s.onmessage=e=>{if(this.closed||this.socket!==s||e.data==='pong')return;let m:ServerMessage;try{m=JSON.parse(e.data);}catch{return;}
    if(m.type==='welcome'){if(Number.isFinite(m.serverNow))this.clockOffset=m.serverNow!-Date.now();if(m.protocolVersion!==PROTOCOL){s.close();reject(Error('Нужно обновить сервер и страницу игры.'));return;}clearTimeout(timeout);this.id=m.playerId;this.resume=m.resume;this.peerCount=m.players.length;this.room=this.readRoom(m.room);this.log=m.room.log??[];this.world=m.room.world;this.revision++;for(const p of m.players)if(p.actor&&p.id!==this.id)this.receiveActor(p.id,p.actor);this.heartbeat=setInterval(()=>{if(s.readyState===WebSocket.OPEN)s.send('ping');},15000);resolve();}
    else if(m.type==='wild-pigeon-push'&&this.host)this.onWildPigeonPush?.(m.bird,m.playerId,m.dx,m.dz);
    else if(m.type==='bread-hit')this.onBreadHit?.(m.dx,m.dz);
@@ -91,8 +103,11 @@ export class NetworkSession{
    else if(m.type==='resize')this.onResize?.(m.size);
    else if(m.type==='lock'){this.locks.get(m.key)?.(m.ok);this.locks.delete(m.key);}
   };
-  s.onerror=()=>{clearTimeout(timeout);reject(Error('Не удалось подключиться: сервер недоступен, обновляется или комната заполнена.'));};
-  s.onclose=e=>{clearTimeout(timeout);clearInterval(this.heartbeat);for(const callback of this.locks.values())callback(false);this.locks.clear();if(!this.closed)this.onDisconnect?.(e.reason==='Admin recreated room'?'Ветерок пересоздал комнату. Вернись в меню и подключись к новой игре.':e.reason==='Admin disconnected'?'Ветерок отключил тебя от комнаты.':'Соединение потеряно. Вернись в меню и подключись снова.');reject(Error('Соединение закрыто.'));};
+  s.onerror=()=>{clearTimeout(timeout);reject(new ConnectionFailure('Не удалось подключиться: сервер недоступен, обновляется или комната заполнена.'));};
+  s.onclose=e=>{clearTimeout(timeout);reject(new ConnectionFailure('Соединение закрыто.'));if(this.socket!==s||!this.id)return;
+   clearInterval(this.heartbeat);for(const callback of this.locks.values())callback(false);this.locks.clear();
+   if(!this.closed)this.onDisconnect?.(e.reason==='Admin recreated room'?'Ветерок пересоздал комнату. Вернись в меню и подключись к новой игре.':e.reason==='Admin disconnected'?'Ветерок отключил тебя от комнаты.':'Соединение потеряно. Вернись в меню и подключись снова.',proxied&&(e.code===1012||e.code===1006));
+  };
  });}
  event(event:Event){
   if(event.type==='wild-chase'){

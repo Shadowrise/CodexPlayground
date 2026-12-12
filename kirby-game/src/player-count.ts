@@ -1,9 +1,8 @@
 import {t,onLocaleChange} from './i18n';
+import {gameRequest} from './game-transport';
 /** Read-only presence snapshot; this never opens a game connection. */
 export async function fetchPlayerCount(base:string,request:typeof fetch=fetch){
- const response=await request(`${base.replace(/\/$/,'')}/players`,{cache:'no-store',signal:AbortSignal.timeout(5000)});
- if(!response.ok)throw new Error('Player count unavailable');
- const data:unknown=await response.json();
+ const data:unknown=await gameRequest(base,'/players',{cache:'no-store'},request);
  if(!data || typeof data!=='object' || !('players' in data) || !Number.isSafeInteger(data.players) || (data.players as number)<0)throw new Error('Invalid player count');
  return data.players as number;
 }

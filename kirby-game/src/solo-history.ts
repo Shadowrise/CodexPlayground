@@ -1,6 +1,7 @@
 import {HISTORY_INTERVAL,type DeviceInfo,type SoloReport} from './history-types';
 import {newVisitProgress,recordVisitBattle} from './visit-stats';
 import type {KnightBattle} from './meta-knight-battle';
+import {gameRequest} from './game-transport';
 type Snapshot={name:string;variant:number;score:number;tasksDone:number;tasksTotal:number};
 /** Best-effort telemetry. No request is awaited by the game or its render loop. */
 export class SoloHistory{
@@ -21,9 +22,8 @@ export class SoloHistory{
   try{
    this.account();const a=this.snapshot();
    const report:SoloReport={...a,id:this.id,seq:this.seq++,startedAt:this.startedAt,activeMs:Math.round(this.activeMs),startScore:this.startScore,end,device:this.device(),stats:this.progress.stats};
-   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
    // text/plain avoids a CORS preflight and keepalive allows a final report during navigation.
-   void fetch(this.base.replace(/\/$/,'')+'/history/solo',{method:'POST',body:JSON.stringify(report),headers:{'Content-Type':'text/plain'},keepalive:true,signal:controller.signal}).catch(()=>{}).finally(()=>clearTimeout(timeout));
+   void gameRequest(this.base,'/history/solo',{method:'POST',body:JSON.stringify(report),headers:{'Content-Type':'text/plain'},keepalive:true}).catch(()=>{});
   }catch{/* Analytics must never interrupt gameplay, even when serialization or fetch throws. */}
  }
  stop=()=>{if(this.stopped)return;this.stopped=true;clearInterval(this.timer);document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('pagehide',this.stop);this.report(true);};
