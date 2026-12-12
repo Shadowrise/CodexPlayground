@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/players",
+      "destination": "https://kirby-game-server.kirby-game-server.workers.dev/players"
+    },
+    {
+      "source": "/room",
+      "destination": "https://kirby-game-server.kirby-game-server.workers.dev/room"
+    },
+    {
+      "source": "/history/solo",
+      "destination": "https://kirby-game-server.kirby-game-server.workers.dev/history/solo"
+    },
+    {
+      "source": "/ws",
+      "destination": "https://kirby-game-server.kirby-game-server.workers.dev/ws"
+    }
+  ]
+}
