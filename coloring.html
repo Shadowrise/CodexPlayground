@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кирби и Марио • Раскраска</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#302958;background:radial-gradient(#dcd6f6 1.2px,transparent 1.4px) 0 0/19px 19px,#f2efff;font:600 16px "Segoe UI",sans-serif}
+button,label{font:inherit;color:inherit;cursor:pointer;border:none;background:white;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px}
+button:hover,label:hover{filter:brightness(.96);box-shadow:0 0 0 2px #b7a5fc}button:disabled{opacity:.38;box-shadow:none;cursor:default}
+header,main,footer{width:min(96%,calc(126vh + 200px),1410px);margin:auto;display:flex;align-items:center;gap:12px}
+header{height:86px}h1{font-size:clamp(20px,2.4vw,32px);letter-spacing:-1px;margin:0 auto 0 0;font-weight:900}header button,aside,article,nav button{box-shadow:0 4px 0 #ded7f5,0 6px 15px #624abb0c}
+#save,.on{background:#6945de;color:white}main{display:grid;grid-template-columns:12% 1fr 244px;gap:22px;align-items:start}
+article,aside{background:white;border-radius:24px;padding:16px;min-width:0}article{padding:10px;overflow:hidden}canvas{display:block;width:100%;border-radius:16px;cursor:crosshair;touch-action:none}
+nav{display:grid;gap:14px}nav button{position:relative;padding:6px;border:3px solid white;border-radius:16px}
+nav img{width:100%;border-radius:8px}nav span{position:absolute;left:-6px;top:-6px;border-radius:50%;background:#dfd7fc;width:25px;line-height:25px;font-size:14px}
+nav .chosen{border-color:#7952ef}nav .chosen span{color:white;background:#7952ef}
+aside{display:grid;gap:14px}strong{font-size:20px;font-weight:800}#colors{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#colors button{padding:0;aspect-ratio:1;border-radius:50%;box-shadow:inset 0 -4px 0 #23175314,inset 0 0 0 1px #21155014}
+#colors button:hover{transform:scale(1.09)}#colors .active{outline:3px solid #392e64;outline-offset:2px}
+label,aside button{background:#f3f0ff}input{width:30px;height:30px;border:0;padding:0;background:none;cursor:pointer}
+footer{justify-content:center;padding:18px;font-size:15px;color:#625888}svg{flex:none}
+@media(max-width:1100px),(max-height:730px){main{grid-template-columns:12% 1fr 200px;gap:15px}aside{padding:12px;gap:9px}#colors{gap:7px}header{height:70px}button,label{padding:7px 10px}nav{gap:9px}}
+@media(max-width:800px){main{grid-template-columns:1fr}nav{grid-template-columns:repeat(5,1fr)}aside{grid-template-columns:1fr 1fr}#colors{grid-column:1/-1;grid-template-columns:repeat(8,1fr)}strong,header span,header>svg{display:none}header{gap:6px}footer{font-size:13px}}
+@media print{header,nav,aside,footer{display:none}main{display:block;width:100%}article{box-shadow:none}}
+</style>
+<header><svg width="48" height="48" viewBox="0 0 48 48"><path d="M20 6Q24 -1 28 6L33 14L43 16Q49 17 45 23L38 30L39 41Q39 46 33 44L24 39L14 44Q8 46 9 40L10 30L3 22Q-1 16 6 16L16 14Z" fill="#ffda46" stroke="#382962" stroke-width="2.6"/><path d="M19 21v5m10 -5v5" stroke="#382962" stroke-width="4" stroke-linecap="round"/></svg><h1>Кирби и Марио</h1>
+<button id="undo" title="Отменить (Ctrl+Z)"></button><button id="redo" title="Повторить (Ctrl+Y)"></button><button id="clear" title="Очистить лист"></button><button id="save" title="Скачать PNG"></button></header>
+<main><nav aria-label="Листы"></nav><article><canvas width="2000" height="1500"></canvas></article>
+<aside><strong>Палитра</strong><div id="colors"></div><label><input type="color" value="#ff82b4">Свой цвет</label><button id="erase"></button></aside></main>
+<footer>Выбери цвет и щёлкни внутри контура. Правая кнопка мыши стирает цвет.</footer>
+<script>
+const $=s=>document.querySelector(s), canvas=$('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
+function icon(id,d,title=''){$('#'+id).innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="'+d+'"/></svg>'+(title?'<span>'+title+'</span>':'')}
+icon('undo','M9 4L3 10L9 16M3 10H15Q21 10 21 16V19')
+icon('redo','M15 4L21 10L15 16M21 10H9Q3 10 3 16V19')
+icon('clear','M3 6H21M9 6V3H15V6M5 6L7 21H17L19 6M10 10V17M14 10V17','Очистить')
+icon('save','M12 3V16M6 10L12 16L18 10M3 16V21H21V16','Скачать')
+icon('erase','M3 14L14 3Q15 2 16 3L22 9L10 21H8L3 16ZM8 9L15 16M10 21H22','Ластик')
+const p=(d,f='white')=>'<path fill="'+f+'" d="'+d+'"/>',l=d=>p(d,'none'),
+e=(x,y,a,b=a,r=0,f='white')=>'<ellipse transform="translate('+x+' '+y+') rotate('+r+')" rx="'+a+'" ry="'+b+'" fill="'+f+'"/>',
+g=(x,y,s,art,r=0)=>'<g transform="translate('+x+' '+y+') rotate('+r+') scale('+s+')" stroke-width="'+4.2/s+'">'+art+'</g>',
+pair=art=>art+'<g transform="scale(-1 1)">'+art+'</g>',ink='#171624',
+eye=(x,y,a,b)=>e(x,y,a,b,0,ink)+e(x-1,y-b*.38,a*.56,b*.38),
+star=p('M-10 -40Q0 -62 10 -40L20 -21L43 -17Q63 -14 48 2L32 18L35 41Q37 59 20 51L0 40L-20 51Q-37 59 -35 41L-32 18L-48 2Q-63 -14 -43 -17L-20 -21Z')+pair(e(10,3,3,10,0,ink)),
+shine=p('M0 -20Q3 -3 15 0Q3 3 0 20Q-3 3 -15 0Q-3 -3 0 -20Z'),
+cloud=p('M-67 22C-110 19 -91 -34 -55 -20C-49 -70 23 -73 32 -31Q69 -44 71 -11C103 -12 102 23 71 22Z'),
+flower=Array.from({length:6},(_,i)=>'<g transform="rotate('+60*i+')">'+e(0,-21,13,16)+'</g>').join('')+e(0,0,15),
+kirby=(fly=false)=>pair(e(65,fly?69:90,54,30,fly?-41:0))+e(-101,fly?-43:13,30,49,fly?-40:30)+e(0,0,109)+p('M85 -35C137 -88 167 -5 102 17')+pair(eye(21,-26,9,24)+e(52,12,16,7))+p('M-21 7Q0 14 21 7C15 55 -15 55 -21 7Z')+l('M-14 30Q0 19 14 30'),
+mush=p('M-60 32C-135 30 -81 -86 0 -86S135 30 60 32Z')+e(0,-46,30)+pair(p('M74 -45Q39 -15 65 4Q81 13 89 -10Q86 -29 74 -45Z'))+p('M-53 22Q0 9 53 22C93 93 -93 93 -53 22Z')+pair(e(17,39,3,11,0,ink)),
+coin=e(0,0,24,32)+e(0,0,16,24)+l('M0 -11V11'),
+block=p('M-47 -47H47V47H-47Z')+pair(e(36,36,2)+e(36,-36,2))+p('M-23 -10Q-23 -32 0 -32C30 -32 30 -4 9 3V10H-6V-5Q14 -14 1 -18Q-7 -19 -7 -10Z')+e(1,24,6),
+head=pair(e(75,0,19,23)+e(62,-15,17,33,0,ink))+p('M-67 -54Q-79 -6 -59 10C-92 82 92 82 59 10Q79 -6 67 -54Z')+p('M-23 38Q0 47 23 38Q0 83 -23 38Z')+pair(e(25,-15,15,24)+eye(21,-12,7,14)+p('M10 -42Q24 -67 43 -42Q25 -50 10 -42Z',ink))+p('M0 10Q39 31 62 9Q61 30 46 29Q44 42 27 37Q21 52 0 41Q-21 52 -27 37Q-44 42 -46 29Q-61 30 -62 9Q-39 31 0 10Z',ink)+e(0,7,31,23)+p('M-73 -41C-158 -142 19 -175 72 -120Q122 -85 73 -41Z')+e(0,-101,32,28)+p('M-22 -88L-18 -116L0 -103L18 -116L22 -88H12L10 -101L0 -92L-10 -101L-12 -88Z')+p('M-72 -44C-103 -83 103 -83 72 -44Q0 -77 -72 -44Z'),
+glove=p('M-25 16C-54 -7 -32 -23 -25 -20Q-15 -39 -3 -28Q14 -39 21 -22Q45 -19 29 11Q12 38 -25 16Z')+l('M-25 -20L-18 -12M-3 -28L2 -18'),
+mario=pair(e(44,175,35,42)+e(54,207,48,25,-7))+e(0,113,74,73)+e(-78,103,23,49,30)+e(84,69,47,24,-29)+e(116,51,13,27,-26)+g(130,24,1,glove)+e(-100,131,25,12,24)+g(-103,150,1,glove,180)+p('M-74 133L-49 112L-55 65L-33 60L-25 108H25L33 60L55 65L49 112L74 133Q81 196 0 185Q-81 196 -74 133Z')+pair(e(39,122,10))+head
+const hill=p('M-110 0C-108 -247 108 -247 110 0Z')+pair(e(18,-132,4,12,0,ink)),
+grass=p('M-10 445Q160 383 358 448T810 423V610H-10Z')+l('M80 485L94 497L100 480M365 534L379 547L389 529M697 511L708 521L717 506'),
+pipe=p('M-65 0V180H65V0Z')+p('M-80 -13H80V28H-80Z')+l('M-46 28V180M-60 -13V28'),
+tower=p('M-60 0V-192H60V0Z')+p('M-80 -192L0 -319L80 -192Z')+p('M-16 -96V-137A16 16 0 0 1 16 -137V-96Z')+p('M0 -319V-375L63 -357L0 -337Z'),
+berry=p('M-34 -8C-35 -45 35 -45 34 -8Q0 68 -34 -8Z')+p('M0 -28Q-33 -50 -15 -29L-29 -19L-5 -21L0 -11L8 -21L26 -19L15 -30Q35 -52 0 -28Z')+l('M-14 -6V-3M12 -5V-2M0 9V12'),
+sky=g(112,91,.83,cloud)+g(691,128,.87,cloud),
+scenes=[
+['На цветочной поляне',sky+g(51,466,1.42,hill)+g(746,464,1.13,hill)+grass+g(427,106,1.16,star,9)+g(250,273,1,mario)+g(550,360,1.11,kirby(),-8)+g(86,537,1.16,flower)+g(475,552,.73,flower)+g(738,450,1,flower)+g(529,65,.8,shine)+g(376,188,.72,shine)],
+['Полёт на звезде',Array.from({length:3},(_,i)=>p('M-10 '+(324+i*64)+'Q210 '+(395+i*64)+' 444 '+(222+i*64)+'L469 '+(298+i*64)+'Q210 '+(460+i*64)+' -10 '+(388+i*64)+'Z')).join('')+g(135,148,1.13,star,-15)+g(668,472,1.75,cloud)+g(154,572,1.4,cloud)+g(475,322,3.8,star,14)+g(436,155,1.08,kirby(true),-12)+[[62,231],[224,62],[255,227],[725,192],[638,69],[113,49],[277,524],[716,367]].map(([x,y])=>g(x,y,1,shine)).join('')],
+['Секретный блок',sky+g(69,522,1.73,hill)+g(680,384,1.1,pipe)+g(680,321,.81,mush)+g(680,384,1.1,p('M-80 -13H80V28H-80Z')+l('M-60 -13V28'))+p('M-5 510H805V610H-5Z')+l('M0 555H800M100 510V555M300 510V555M500 510V555M700 510V555M200 555V600M400 555V600M600 555V600')+g(310,263,.89,mario,9)+g(485,125,1.26,block)+g(485,31,.81,coin)+g(105,402,.90,mush,-8)+g(576,211,1,coin)+g(682,201,1,coin)],
+['Праздничный торт',p('M0 0Q400 232 800 0','none')+Array.from({length:8},(_,i)=>{let x=i*100,y=x=>.58*x*(1-x/800);return p('M'+x+' '+y(x)+'l45 78L'+(x+100)+' '+y(x+100)+'Q'+(x+50)+' '+(y(x)+29-.0725*x)+' '+x+' '+y(x)+'Z')}).join('')+g(158,277,1.10,kirby(true),-13)+g(632,279,1.02,mario,8)+p('M-5 394H805V610H-5Z')+e(395,495,269,82)+p('M196 364V481C196 559 594 559 594 481V364Z')+p('M196 364V420Q224 473 254 431Q288 499 333 447Q388 538 431 448Q474 501 520 436Q570 484 594 412V364Z')+e(395,364,199,57)+g(259,360,.95,berry,-15)+g(531,360,.95,berry,15)+g(395,305,1,star)+g(78,484,1.18,berry,20)+g(705,523,1.08,berry,-17)+g(385,209,.9,shine)],
+['У ворот замка',sky+g(398,346,.86,tower)+g(239,416,.85,tower)+g(562,416,.85,tower)+p('M275 451V230H310V255H344V230H379V255H420V230H455V255H490V230H525V451Z')+p('M333 451V366A67 67 0 0 1 467 366V451Z')+l('M400 299V451')+grass+p('M353 454Q405 520 257 610H554Q465 533 450 461Z')+g(155,319,.95,mario,-6)+g(610,426,1.02,kirby(true),12)+g(697,242,.85,star,11)+g(282,539,.9,flower)+g(747,555,.74,flower)]
+].map(([name,d])=>({name,url:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1500" viewBox="0 0 800 600" stroke="'+ink+'" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><rect width="800" height="600" fill="white" stroke="none"/>'+d+'</svg>'),fills:{},past:[],future:[]}))
+const palette='ff82b4 ff4161 f63828 ff8649 ffc229 ffe978 b7e350 44c66a 13aa91 56e5d7 63caff 3379fa 3945b8 8755ec c082ff ffabe6 ffdbbc eca673 b36a42 70412f ffffff cdd5e5 737a93 252438'.split(' ').map(x=>'#'+x)
+let sheet,paint,labels,base,pixels,revision=0
+function choose(color){
+ paint=color
+ if(color)$('input').value=color
+ $('#erase').classList.toggle('on',!color)
+ document.querySelectorAll('#colors button').forEach((b,i)=>b.classList.toggle('active',palette[i]===color))
+}
+palette.forEach((c,i)=>{
+ let b=document.createElement('button');b.style.background=c;b.title='Розовый Малиновый Красный Оранжевый Золотой Лимонный Салатовый Зелёный Изумрудный Бирюзовый Голубой Синий Индиго Фиолетовый Сиреневый Лиловый Персиковый Карамельный Коричневый Шоколадный Белый Серебристый Серый Чёрный'.split(' ')[i]
+ b.onclick=()=>choose(c);$('#colors').append(b)
+})
+$('input').oninput=event=>choose(event.target.value)
+$('input').onclick=()=>choose($('input').value)
+$('#erase').onclick=()=>choose(paint?null:$('input').value)
+choose(palette[0])
+// Label connected white regions once so recoloring never merges neighboring fills.
+function regions(){
+ const {width:w,height:h}=canvas,n=w*h,q=new Int32Array(n)
+ base=ctx.getImageData(0,0,w,h).data;pixels=ctx.createImageData(w,h);labels=new Int32Array(n)
+ let count=0,end
+ function add(i){if(!labels[i]&&base[i*4]>134){labels[i]=count;q[end++]=i}}
+ for(let i=0;i<n;i++)if(!labels[i]&&base[i*4]>134){
+  count++;end=0;add(i)
+  for(let j=0;j<end;j++){
+   let k=q[j];if(k%w)add(k-1);if(k%w<w-1)add(k+1);add(k-w);add(k+w)
+  }
+ }
+}
+function draw(){
+ let colors=Object.entries(sheet.fills),rgb=[]
+ for(let [k,c] of colors)rgb[k]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16))
+ let out=pixels.data;out.set(base)
+ for(let i=0;i<labels.length;i++){
+  let c=rgb[labels[i]];if(!c)continue
+  let j=i*4,t=(base[j]-23)/232
+  out[j]=23+t*(c[0]-23);out[j+1]=22+t*(c[1]-22);out[j+2]=36+t*(c[2]-36)
+ }
+ ctx.putImageData(pixels,0,0)
+ $('#undo').disabled=!sheet.past.length;$('#redo').disabled=!sheet.future.length;$('#clear').disabled=!colors.length
+}
+async function openSheet(s){
+ let id=++revision,img=new Image();img.src=s.url;await img.decode();if(id!==revision)return
+ sheet=s;canvas.title=s.name;ctx.drawImage(img,0,0);regions();draw()
+ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('chosen',scenes[i]===s))
+}
+scenes.forEach((s,i)=>{
+ let b=document.createElement('button');b.title=s.name;b.innerHTML='<img alt="'+s.name+'" src="'+s.url+'"><span>'+(i+1)+'</span>'
+ b.onclick=()=>openSheet(s);$('nav').append(b)
+})
+function change(next){
+ sheet.past.push(sheet.fills);sheet.future=[];sheet.fills=next;draw()
+}
+canvas.oncontextmenu=ev=>ev.preventDefault()
+canvas.onpointerdown=ev=>{
+ if(!sheet||ev.button===1)return
+ const r=canvas.getBoundingClientRect(),key=labels[Math.floor(ev.offsetY*canvas.height/r.height)*canvas.width+Math.floor(ev.offsetX*canvas.width/r.width)],c=ev.button===2?null:paint
+ if(!key||(sheet.fills[key]??null)===c)return
+ let next={...sheet.fills};if(c)next[key]=c;else delete next[key];change(next)
+}
+function step(from,to){if(from.length){to.push(sheet.fills);sheet.fills=from.pop();draw()}}
+$('#undo').onclick=()=>step(sheet.past,sheet.future)
+$('#redo').onclick=()=>step(sheet.future,sheet.past)
+$('#clear').onclick=()=>change({})
+document.onkeydown=ev=>{if((ev.ctrlKey||ev.metaKey)&&['KeyZ','KeyY'].includes(ev.code)){ev.preventDefault();$(ev.shiftKey||ev.code==='KeyY'?'#redo':'#undo').click()}}
+$('#save').onclick=()=>{let a=document.createElement('a');a.download=sheet.name+'.png';a.href=canvas.toDataURL();a.click()}
+openSheet(scenes[0])
+</script></html>
