@@ -9,12 +9,13 @@ import {createMountainWoodland} from './mountain-woodland';
 export function createMountains() {
   const positions: number[] = [], colors: number[] = [], uvs: number[] = [], indices: number[] = [], normals:number[]=[];
   const along = MOUNTAIN_ALONG, across = MOUNTAIN_ACROSS;
-  const snow = new THREE.Color('#f1f4f5'),forest=new THREE.Color('#294e37'),forestLight=new THREE.Color('#4e6b42'),summitStone=new THREE.Color('#a9b2b1');
+  const forest=new THREE.Color('#498d88'),rock=new THREE.Color('#7f83bb'),snow=new THREE.Color('#ffe8de'),summitStone=new THREE.Color('#a9b2b1');
   // Same smooth boundaries as the meadow: spruce, birch, autumn and orchard.
   const order=['spruce','birch','autumn','orchard'] as const;
   const greens=order.map(b=>new THREE.Color(BIOME_TERRAIN[b].foothill));
-  const rocks=order.map(b=>new THREE.Color(BIOME_TERRAIN[b].rock));
-  const southColor=new THREE.Color(),green=new THREE.Color(),rock=new THREE.Color();
+  const southColor=new THREE.Color(),green=new THREE.Color(),c=new THREE.Color(),normal=new THREE.Vector3();
+  // Keep the vertex format, but drop insignificant mantissa bits so the baked gradients compress well.
+  const channel=(v:number)=>Math.round(v*1024)/1024;
   for (let side = 0; side < 4; side++) {
     const base = positions.length / 3;
     for (let j = 0; j <= across; j++) for (let i = 0; i <= along; i++) {
@@ -25,24 +26,24 @@ export function createMountains() {
       positions.push(x, y - .025, z);
       // Continuous UVs at corners; 64 repeats close the ring without a seam.
       uvs.push((side+i/along)*16,(r-H)/16+y/24);
-      const east=.5+.5*Math.tanh((x+12*Math.sin(z*.025))/18);
-      const south=.5+.5*Math.tanh((z+10*Math.sin(x*.032))/18);
-      green.copy(greens[0]).lerp(greens[1],east).lerp(southColor.copy(greens[2]).lerp(greens[3],east),south);
-      rock.copy(rocks[0]).lerp(rocks[1],east).lerp(southColor.copy(rocks[2]).lerp(rocks[3],east),south);
-      const dx=(height(x+.35,z)-height(x-.35,z))/.7,dz=(height(x,z+.35)-height(x,z-.35))/.7,slope=Math.hypot(dx,dz);
-      const normal=new THREE.Vector3(-dx,1,-dz).normalize();normals.push(normal.x,normal.y,normal.z);
-      const grove=.5+.25*Math.sin(x*.29+Math.sin(z*.13)*2)+.25*Math.cos(z*.33-x*.16);
-      const c=green.clone().lerp(forest.clone().lerp(forestLight,grove),THREE.MathUtils.smoothstep(y,1,9));
-      const rockAmount=Math.max(THREE.MathUtils.smoothstep(y,36,61),THREE.MathUtils.smoothstep(slope,2.4,4.7)*.72);
-      c.lerp(rock,rockAmount);
-      const snowline=58+3.5*Math.sin(x*.055+z*.043)+2*Math.cos(z*.11-x*.07);
-      const snowAmount=THREE.MathUtils.smoothstep(y,snowline,snowline+12)*(1-THREE.MathUtils.smoothstep(slope,3.8,6)*.65);
-      c.lerp(snow,snowAmount);
-      const summitDistance=Math.hypot(x-MOUNTAIN_PEAK_SITE.x,z-MOUNTAIN_PEAK_SITE.z);
-      const clearedSummit=(1-THREE.MathUtils.smoothstep(summitDistance,MOUNTAIN_PEAK_SITE.radius-.6,MOUNTAIN_PEAK_SITE.radius+1.2))*THREE.MathUtils.smoothstep(y,83.5,84.6);
-      c.lerp(summitStone,clearedSummit*.92);
-      c.multiplyScalar(.96+.04*Math.sin(x*.47+z*.39));
-      colors.push(c.r, c.g, c.b);
+      const dx=(height(x+.35,z)-height(x-.35,z))/.7,dz=(height(x,z+.35)-height(x,z-.35))/.7;
+      normal.set(-dx,1,-dz).normalize();normals.push(normal.x,normal.y,normal.z);
+      // World coordinates keep the painted ridges continuous at all four corners.
+      const shoulder=y-.025+3*Math.sin(.11*x+.08*z)+3*Math.cos(.14*z+.1*x)+2*Math.sin(.23*z+.37*x);
+      c.copy(forest).lerp(rock,THREE.MathUtils.smoothstep(shoulder,21,54)).lerp(snow,THREE.MathUtils.smoothstep(shoulder-5*(1-normal.y),54,60));
+      if(y<9){
+        const east=.5+.5*Math.tanh((x+12*Math.sin(z*.025))/18),south=.5+.5*Math.tanh((z+10*Math.sin(x*.032))/18);
+        green.copy(greens[0]).lerp(greens[1],east).lerp(southColor.copy(greens[2]).lerp(greens[3],east),south);
+        c.lerp(green,.1*(1-THREE.MathUtils.smoothstep(y,1,9)));
+      }
+      c.multiplyScalar((.89+.08*Math.sin(.17*x+.3*z)+.045*Math.sin(.45*z-.06*x))*(.75+.25*normal.y));
+      if(y>83.5){
+        // Keep the level landing readable against the surrounding snow.
+        const distance=Math.hypot(x-MOUNTAIN_PEAK_SITE.x,z-MOUNTAIN_PEAK_SITE.z);
+        const cleared=(1-THREE.MathUtils.smoothstep(distance,MOUNTAIN_PEAK_SITE.radius-.6,MOUNTAIN_PEAK_SITE.radius+1.2))*THREE.MathUtils.smoothstep(y,83.5,84.6);
+        c.lerp(summitStone,cleared*.92);
+      }
+      colors.push(channel(c.r),channel(c.g),channel(c.b));
       if (j < across && i < along) { const a = base + j * (along + 1) + i, b = a + along + 1; indices.push(a, a + 1, b, a + 1, b + 1, b); }
     }
   }

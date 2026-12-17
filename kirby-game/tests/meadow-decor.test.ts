@@ -1,10 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Mesh,LOD,Vector3,Matrix4,type Object3D} from 'three';
+import {Color,InstancedMesh,Mesh,LOD,Vector3,Matrix4,type Object3D} from 'three';
 import {createMeadowDecor} from '../src/meadow-decor';
 import {dryGround,inWater} from '../src/pond-layout';
 import {createLandmarks,sceneryClearance} from '../src/landmarks';
-import {createForest} from '../src/forest';
+import {biomeAt,createForest} from '../src/forest';
+import {BIOME_STYLE} from '../src/biome-style';
+import {meadowSwatch} from '../src/ground-texture';
 
 // Smooth, narrow blades add six triangles per tuft, retaining the same 48k
 // placement cap. Whole-map totals below include every near cell at once;
@@ -28,6 +30,16 @@ test('all biomes get distinct, grounded undergrowth within a bounded render budg
   for(const kind of ['mushrooms','bush','stump',biome==='spruce'?'fern':'flowers'])assert(plants.some((s:any)=>s.kind===kind));
  }
  assert(root.userData.grassBlades<=144000);assert(sites.length>1500);
+ const color=new Color(),matrix=new Matrix4();let samples=0;
+ root.getObjectByName('Meadow grass')!.traverse(mesh=>{
+  if(!(mesh instanceof InstancedMesh))return;
+  mesh.getMatrixAt(0,matrix);mesh.getColorAt(0,color);
+  const x=matrix.elements[12],z=matrix.elements[14],t=meadowSwatch(x,z);
+  // Undo the local tint to recover the original biome palette.
+  color.setRGB(color.r/(.4+t*1.7),color.g/(1.22+t*.5),color.b/(1.7-t*.85));
+  assert(BIOME_STYLE[biomeAt(x,z)].grass.includes('#'+color.getHexString()));samples++;
+ });
+ assert(samples>50);
  for(const s of sites){assert(dryGround(s.x,s.z,s.radius),`${s.kind} intersects water`);assert(Math.hypot(s.x-120,s.z+40)>s.radius+.6);}
  root.traverse(o=>{if(o instanceof Mesh){assert(!o.castShadow);assert(!o.receiveShadow);}if(o instanceof LOD){assert.equal(o.levels.length,o.name.startsWith('Leafy ')?4:2);assert(o.levels.at(-1)!.distance<=150);assert(o.levels[1].hysteresis>0);}});
  assert(trianglesAtLevel(root)<1600000+grassCurveBudget);assert(trianglesAtLevel(root,true)<1200000+grassCurveBudget);assert(root.userData.placementTriangles<=850000);

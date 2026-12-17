@@ -47,7 +47,7 @@ export function createForestBackdrop(scene:THREE.Scene){
  const geometry=new THREE.BufferGeometry();
  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
  geometry.setAttribute('forestDepth',new THREE.Float32BufferAttribute(depths,1));
- const nearDay=new THREE.Color('#326954'),farDay=new THREE.Color('#9bb7ac');
+ const nearDay=new THREE.Color('#448793'),farDay=new THREE.Color('#92b9da');
  const nearNight=new THREE.Color('#071724'),farNight=new THREE.Color('#1c344b');
  const nearDusk=new THREE.Color('#40534c'),farDusk=new THREE.Color('#ac9a99');
  // Use the transparent queue for painter order, while keeping every pixel opaque.

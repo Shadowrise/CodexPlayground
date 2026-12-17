@@ -3,6 +3,14 @@ import {BIOME_STYLE,BIOME_TERRAIN} from './biome-style';
 import {meadowPathHalfWidth,type MeadowLayout} from './meadow-layout';
 import {shoreDistance} from './pond-layout';
 
+/** Use one world-space pattern for the baked turf and the tufts that fade into it. */
+export function meadowSwatch(x:number,z:number){
+ const {sin,cos}=Math,{smoothstep}=T.MathUtils;
+ const u=x+3.1*sin(.25*z+.71*sin(.14*x))+1.1*cos(.41*x+.22*z),v=z+2.7*sin(x*.21-.06*z);
+ const field=.58*sin(u*.238+.04*v)*cos(v*.218-.09*u)+.27*sin(v*.43+u*.36)+.18*cos(u*.68-v*.46)+.1*cos(.9*u+.34*v);
+ return .1+.35*smoothstep(field,-.46,-.22)+.38*smoothstep(field,.02,.2)+.17*smoothstep(field,.39,.56);
+}
+
 /** Low-frequency biome colour; fine grass is tiled independently below. */
 export function createGroundTexture(half:number,resolution=512,layout?:MeadowLayout){
   const data=new Uint8Array(resolution*resolution*4);
@@ -64,27 +72,78 @@ function paintMeadowGround(data:Uint8Array,size:number,half:number,layout:Meadow
  });
  const order=['spruce','birch','autumn','orchard'] as const;
  const earth=order.map(b=>new T.Color(BIOME_TERRAIN[b].path)),bank=order.map(b=>new T.Color(BIOME_TERRAIN[b].bank));
- const soil=new T.Color(),wet=new T.Color(),south=new T.Color();
+ const soil=new T.Color(),wet=new T.Color(),south=new T.Color(),channels=['r','g','b'] as const;
  const blend=(out:T.Color,palette:T.Color[],east:number,s:number)=>out.copy(palette[0]).lerp(palette[1],east).lerp(south.copy(palette[2]).lerp(palette[3],east),s);
  for(let py=0;py<size;py++)for(let px=0;px<size;px++){
   const x=(px+.5)*metres-half,z=half-(py+.5)*metres,index=py*size+px,i=index*4;
   const edge=shoreDistance(x,z,5.5),moist=(1-T.MathUtils.smoothstep(edge,.1,3.8))*.72;
   const d=distance[index],amount=1-T.MathUtils.smoothstep(d,-.6,1.25);
   data[i+3]=Math.round(T.MathUtils.clamp(.5+d/8,0,1)*255);
-  if(amount<.001&&moist<.001)continue;
-  const east=.5+.5*Math.tanh((x+12*Math.sin(z*.025))/18),s=.5+.5*Math.tanh((z+10*Math.sin(x*.032))/18);
-  blend(soil,earth,east,s).multiplyScalar(.53).convertLinearToSRGB();
-  blend(wet,bank,east,s).multiplyScalar(.49).convertLinearToSRGB();
-  const grain=Math.sin(x*.27+z*.21)*1.2;
-  for(const [ch,value,bankValue] of [[0,soil.r,wet.r],[1,soil.g,wet.g],[2,soil.b,wet.b]]){
-   data[i+ch]=Math.round(T.MathUtils.lerp(T.MathUtils.lerp(data[i+ch],bankValue*255,moist),value*255+grain,amount*.9));
+  if(amount>=.001||moist>=.001){
+   const east=.5+.5*Math.tanh((x+12*Math.sin(z*.025))/18),s=.5+.5*Math.tanh((z+10*Math.sin(x*.032))/18);
+   blend(soil,earth,east,s).multiplyScalar(.53).convertLinearToSRGB();
+   blend(wet,bank,east,s).multiplyScalar(.49).convertLinearToSRGB();
+   const grain=Math.sin(x*.27+z*.21)*1.2;
+   for(let ch=0;ch<3;ch++)data[i+ch]=Math.round(T.MathUtils.lerp(T.MathUtils.lerp(data[i+ch],wet[channels[ch]]*255,moist),soil[channels[ch]]*255+grain,amount*.9));
   }
+  // Match the rim to the quantized distance used by the shader. Work in the
+  // existing sRGB bytes so the four biomes still show through the brushwork.
+  const trail=1-T.MathUtils.smoothstep(data[i+3]/255*8-4,-.54,.8),rim=1-Math.abs(trail*2-1);
+  const fine=meadowSwatch(x*2-3,z*2+4),t=.95*meadowSwatch(x,z)+.05*fine;
+  const warmth=data[i]*.54+data[i+1]*.35-95;
+  const r=49+64*t+.57*(data[i]-76),g=109+38*t+.73*(data[i+1]-101),b=80-26*t+.64*(data[i+2]-67);
+  data[i]=Math.round(r+(162+warmth*.43+16*(fine-.5)-r)*trail-rim*5);
+  data[i+1]=Math.round(g+(112+warmth*.37+12*(fine-.5)-g)*trail-rim*12);
+  data[i+2]=Math.round(b+(65+warmth*.25+9*(fine-.5)-b)*trail-rim*6);
  }
 }
 
+function paintMeadowDetail(data:Uint8Array,size:number){
+ const mask=size-1;
+ let seed=339229;
+ const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ // Keep the fine grain behind the larger marks. R, G and B remain independent
+ // so the shader can still switch between turf and trail with one texture read.
+ for(let i=0;i<data.length;i+=4){
+  data[i]=Math.round(128+.25*(data[i]-128));
+  data[i+1]=Math.round(128+.44*(data[i+1]-128));
+  data[i+2]=Math.round(128+.52*(data[i+2]-128));
+ }
+ const stroke=(x:number,y:number,angle:number,length:number,width:number,value:number,channel:number,bend:number)=>{
+  const co=Math.cos(angle),si=Math.sin(angle);
+  for(let k=0;k<length;k+=.57){
+   const t=k/length,u=t*(1-t)*bend,r=.4+width*Math.pow(Math.sin(Math.PI*t),.7)*(1.2-.48*t);
+   const cx=x+co*k-si*u,cy=y+si*k+co*u,reach=r+.4,left=Math.ceil(cx-reach);
+   for(let py=Math.ceil(cy-reach);py<=cy+reach;py++){
+    const dy=py-cy,row=(py&mask)*size;
+    for(let px=left;px<=cx+reach;px++){
+     const dx=px-cx,alpha=Math.min(1,reach-Math.sqrt(dx*dx+dy*dy));
+     if(alpha<=0)continue;
+     const i=(row+(px&mask))*4+channel;
+     data[i]=Math.round(data[i]+(value-data[i])*alpha);
+    }
+   }
+  }
+ };
+ for(let i=0;i<136;i++){
+  const x=random()*size,y=random()*size,angle=.6*Math.sin(x*.04)+random()*1.25+1.3,s=.55+.8*random(),value=random()>.36?207:72;
+  for(let k=-1;k<=1;k++){
+   const length=((k===0?28:18)+random()*6)*s,a=angle+k*.56,w=(2.6+random()*1.45)*s,bend=7+random()*6;
+   stroke(x+1.3,y-1.6,a,length,w,62,0,bend);stroke(x,y,a,length,w,value+random()*28,0,bend);
+  }
+ }
+ for(let i=0;i<160;i++){
+  const x=random()*size,y=random()*size,angle=random()*Math.PI,s=.52+random()*.83;
+  stroke(x+1.5,y-2.2,angle,s*11,3.8*s,65,1,1);
+  stroke(x,y,angle,s*11,3.5*s,177,1,1);stroke(x,y,angle,s*10,3*s,211,2,1);
+ }
+}
+
+const detailTiles=new Map<'plain'|'meadow',T.DataTexture>();
 /** One packed tile: R is grass, G is earth relief, B is pebbles/grass fragments.
  * Fine path detail reuses the turf's existing texture sample and mipmaps. */
-export function createGrassDetail(){
+export function createGrassDetail(style:'plain'|'meadow'='plain'){
+  const cached=detailTiles.get(style);if(cached)return cached;
   const size=512,data=new Uint8Array(size*size*4);
   let seed=8712;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -149,10 +208,11 @@ export function createGrassDetail(){
     const x=earthRandom()*size,y=earthRandom()*size,angle=earthRandom()*Math.PI*2,length=3+earthRandom()*8;
     for(let step=0;step<length;step+=1.2)earthDab(x+Math.cos(angle)*step,y+Math.sin(angle)*step,.7,.7,0,108,50,.72);
   }
+  if(style==='meadow')paintMeadowDetail(data,size);
   const texture=new T.DataTexture(data,size,size);texture.name='Packed seamless turf, worn earth and small pebbles';
   texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;
   texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true;
-  return texture;
+  detailTiles.set(style,texture);return texture;
 }
 
 const groundDetails=new WeakMap<T.Material,T.Texture>();
@@ -160,7 +220,7 @@ export function groundDetailTexture(material:T.Material){return groundDetails.ge
 export function createGroundMaterial(half:number,layout?:MeadowLayout,baked?:{map:T.Texture;detail:T.Texture}){
   // Dry turf and worn earth scatter light without a view-dependent specular sheen.
   const material=new T.MeshLambertMaterial({map:baked?.map??createGroundTexture(half,512,layout)});
-  const detail=baked?.detail??createGrassDetail();groundDetails.set(material,detail);
+  const detail=baked?.detail??createGrassDetail(layout?'meadow':'plain');groundDetails.set(material,detail);
   material.onBeforeCompile=shader=>{
     shader.uniforms.groundDetail={value:detail};
     shader.vertexShader='varying vec2 vGroundDetail;\nvarying float vGroundShore;\n'+shader.vertexShader;

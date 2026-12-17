@@ -2,6 +2,33 @@ import {daylight,type Daylight} from './day-cycle';
 import * as THREE from 'three';
 import {createForestBackdrop} from './forest-backdrop';
 
+const cloudCount=28,puffs=7;
+function prepareClouds(clouds:THREE.InstancedMesh){
+  const offsetX=new Float32Array(clouds.count),matrix=new THREE.Matrix4();
+  clouds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for(let i=0;i<cloudCount;i++){
+    const size=7+(i%4)*2,y=85+(i%5)*13,z=(i*229.7)%820-410+Math.sin(3*2.3)*size*.45;
+    const slope=.42*Math.sin(i*1.7),depth=.74+.11*Math.cos(.43*i),shift=Math.sin(i*4.2);
+    for(let j=0;j<puffs;j++){
+      // Lifting each puff by its radius leaves a common base under the uneven crown.
+      const k=i*puffs+j,offset=j-3,peak=.33+1.04*Math.exp(-.59*(offset+shift)**2)+.28*Math.cos(i+j*3)**2;
+      offsetX[k]=offset*size*.87;
+      matrix.makeScale(size*(.86+.25*Math.sin(i+j)**2),size*peak,size*depth);
+      matrix.setPosition(offsetX[k],y+size*(peak-.58),z+offset*size*slope);
+      clouds.setMatrixAt(k,matrix);
+    }
+  }
+  // Only horizontal translation changes as the wind moves each cloud.
+  return (elapsed:number)=>{
+    const transforms=clouds.instanceMatrix.array;
+    for(let i=0;i<cloudCount;i++){
+      const x=(i*137.3+elapsed*(1.1+i%3*.18))%820-410;
+      for(let j=0,k=i*puffs;j<puffs;j++,k++)transforms[k*16+12]=x+offsetX[k];
+    }
+    clouds.instanceMatrix.needsUpdate=true;
+  };
+}
+
 export function createSky(scene: THREE.Scene) {
   const sun = new THREE.Mesh(new THREE.SphereGeometry(19,32,20),new THREE.MeshBasicMaterial({color:'#fff3ba',fog:false,toneMapped:false,transparent:true,depthWrite:false}));
   sun.name='Sun disc';sun.renderOrder=-12; scene.add(sun);
@@ -52,13 +79,14 @@ export function createSky(scene: THREE.Scene) {
   rays.name='Soft sun rays';rays.renderOrder=-11;scene.add(rays);
   const cloudMaterial=new THREE.MeshStandardMaterial({color:'#fffaf0',roughness:1,fog:true});
   const geometry=new THREE.SphereGeometry(1,12,8);
-  const clouds=new THREE.InstancedMesh(geometry,cloudMaterial,28*7);
+  const clouds=new THREE.InstancedMesh(geometry,cloudMaterial,cloudCount*puffs);
   clouds.name='Drifting clouds';clouds.frustumCulled=false;scene.add(clouds);
-  const dummy=new THREE.Object3D();
+  const driftClouds=prepareClouds(clouds);
   const horizonMaterial=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color()},horizon:{value:new THREE.Color()}},vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 dir;uniform vec3 top;uniform vec3 horizon;void main(){float h=smoothstep(0.,.65,normalize(dir).y);gl_FragColor=vec4(mix(horizon,top,h),1.);}'});
   const dome=new THREE.Mesh(new THREE.SphereGeometry(950,24,12),horizonMaterial);dome.name='Daylight sky gradient';dome.renderOrder=-10;scene.add(dome);
   const dayColor=new THREE.Color('#fffaf0'),nightColor=new THREE.Color('#8394b5'),sunsetColor=new THREE.Color('#ffc19d');
-  const topDay=new THREE.Color('#93c8ed'),topNight=new THREE.Color('#091127'),topDusk=new THREE.Color('#82669a'),horizonDay=new THREE.Color('#d8e9eb'),horizonNight=new THREE.Color('#182b4b'),horizonDusk=new THREE.Color('#ffc392');
+  // The dome writes its gradient directly to the screen, bypassing tone mapping.
+  const topDay=new THREE.Color(.13,.59,.95),topNight=new THREE.Color('#091127'),topDusk=new THREE.Color('#82669a'),horizonDay=new THREE.Color(.96,.91,.81),horizonNight=new THREE.Color('#26365a').convertLinearToSRGB(),horizonDusk=new THREE.Color('#ffc392');
   const orbit=new THREE.Vector3();
   let elapsed=0;
   return (dt:number,camera:THREE.Camera,lighting:boolean|Daylight=false) => {
@@ -80,19 +108,9 @@ export function createSky(scene: THREE.Scene) {
     cloudMaterial.color.copy(dayColor).lerp(nightColor,night).lerp(sunsetColor,twilight*.65);
     // Approximate light scattered through cloud volume; no emitting lights.
     cloudMaterial.emissive.copy(cloudMaterial.color);cloudMaterial.emissiveIntensity=.1+.16*(1-night);
-    dome.position.copy(camera.position);horizonMaterial.uniforms.top.value.copy(topDay).lerp(topNight,night).lerp(topDusk,twilight*.65);horizonMaterial.uniforms.horizon.value.copy(horizonDay).lerp(horizonNight,night).lerp(horizonDusk,twilight*.85);
+    dome.position.copy(camera.position);horizonMaterial.uniforms.top.value.copy(topDay).lerp(topNight,night).lerp(topDusk,twilight*.65);horizonMaterial.uniforms.horizon.value.copy(horizonDay).lerp(horizonNight,night).lerp(horizonDusk,twilight*.55);
     halo.position.copy(camera.position).addScaledVector(orbit,elevation>=0?830:-830);halo.quaternion.copy(camera.quaternion);
-    for(let i=0;i<28;i++) {
-      const x=((i*137.3+elapsed*(1.1+i%3*.18))%820)-410;
-      const z=((i*229.7)%820)-410, y=85+(i%5)*13;
-      const size=7+(i%4)*2;
-      for(let j=0;j<7;j++) {
-        dummy.position.set(x+(j-3)*size*.72,y+Math.sin(j*1.7+i)*size*.18,z+Math.sin(j*2.3)*size*.45);
-        dummy.scale.set(size*(.9+(j%3)*.17),size*(.32+(j%3)*.09),size*.75);
-        dummy.updateMatrix();clouds.setMatrixAt(i*7+j,dummy.matrix);
-      }
-    }
-    clouds.instanceMatrix.needsUpdate=true;
+    driftClouds(elapsed);
   };
 }
 

@@ -22,3 +22,16 @@ test('slender curved grass stays within a small triangle budget and shares one o
  assert(image.data.some((v:number,i:number)=>i%4===0&&v<190),'central rib has readable contrast');
  geometry.dispose();material.dispose();other.dispose();
 });
+
+test('meadow tufts use cool roots and warm tips without changing the neutral template or geometry',()=>{
+ const meadow=createGrassGeometry('meadow'),plain=createGrassGeometry();
+ assert.deepEqual(meadow.attributes.position.array,plain.attributes.position.array);
+ assert.deepEqual(meadow.index!.array,plain.index!.array);
+ const {position,color}=meadow.attributes,neutral=plain.attributes.color;
+ for(let i=0;i<position.count;i++){
+  assert.equal(neutral.getX(i),neutral.getZ(i));
+  if(position.getY(i)===0)assert(color.getZ(i)>color.getX(i)*3);
+  if(position.getY(i)>.4)assert(color.getX(i)>color.getZ(i)*2);
+ }
+ meadow.dispose();plain.dispose();
+});

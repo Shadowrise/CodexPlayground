@@ -452,7 +452,9 @@ const meadowPortal=createMetaKnightPortal();meadowPortal.group.position.set(META
 const prankEffects=new PrankEffects((kind,gain)=>sounds.playPrank(kind,gain));scene.add(prankEffects.group);
 const interactionOutline=new InteractionOutline();scene.add(interactionOutline.group);
 scene.background = new THREE.Color('#b3d9ef');
-scene.fog = new THREE.Fog('#d8e9eb', 180, 750);
+const dayFog=new THREE.Color('#bad7ff'),nightFog=new THREE.Color('#26365a'),sunsetFog=new THREE.Color('#ffc392');
+const meadowFog=new THREE.Fog(dayFog,22,530);
+scene.fog=meadowFog;
 // A less extreme depth range keeps distant ground overlays from fighting at altitude.
 const cameraFov=()=>mobile&&innerHeight>innerWidth?75:48;
 const camera = new THREE.PerspectiveCamera(cameraFov(), innerWidth / innerHeight, .75, 1200);
@@ -474,7 +476,7 @@ renderer.toneMappingExposure = 1.2;
 mount.appendChild(renderer.domElement);
 renderer.domElement.style.visibility='hidden';
 
-const daySky=new THREE.Color('#b3d9ef'),nightSky=new THREE.Color('#0b1428'),sunsetSky=new THREE.Color('#dd8b9b'),dayFog=new THREE.Color('#d8e9eb'),nightFog=new THREE.Color('#182b4b'),sunsetFog=new THREE.Color('#ffc392');
+const daySky=new THREE.Color('#b3d9ef'),nightSky=new THREE.Color('#0b1428'),sunsetSky=new THREE.Color('#dd8b9b');
 // Concentrate the existing texels around the player: fewer distant casters and
 // smaller world-space texels, rather than cheaper but more visibly aliased filtering.
 const shadows = new StableCSM({camera,parent:scene,cascades:2,maxFar:200,mode:'practical',
@@ -702,7 +704,8 @@ const forestDetail=new ForestDetail(environmentRoots);
 languageSetting.after(createRenderScaleControl(scale=>{renderScale=scale;renderer.setPixelRatio(scale);},mobile));
 let viewDistance:number=parseViewDistance(null,mobile);
 languageSetting.after(createViewDistanceControl(distance=>{
- viewDistance=distance;const fog=scene.fog as THREE.Fog;fog.near=Math.min(180,distance*.5);fog.far=distance;
+ // Let the mountains fade behind the nearby trees even on the longest preset.
+ viewDistance=distance;meadowFog.far=Math.min(530,distance);
 },mobile));
 
 const keys = new Set<string>();
@@ -1462,7 +1465,7 @@ renderer.setAnimationLoop((time: number) => {
   const lightTime=daylight(currentDayPhase());home.night=lightTime.night>.5;home.nightAmount=lightTime.night;
   const {day,night,twilight}=lightTime;
   (scene.background as THREE.Color).copy(daySky).lerp(nightSky,night).lerp(sunsetSky,twilight*.65);
-  (scene.fog as THREE.Fog).color.copy(dayFog).lerp(nightFog,night).lerp(sunsetFog,twilight*.7);
+  meadowFog.color.copy(dayFog).lerp(nightFog,night).lerp(sunsetFog,twilight*.7);
   celestialLighting.update(lightTime);
   metaKnightReflections?.update(lightTime);
   updateTreeShadows(lightTime);

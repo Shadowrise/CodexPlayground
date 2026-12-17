@@ -45,6 +45,18 @@ test('cropped leaders finish inside a leafy dome with upward growing shoots, var
   assert(mid.leaves.index!.count<trees[0].leaves.index!.count*.55);assert(far.leaves.index!.count<trees[0].leaves.index!.count*.06);
  }
 });
+test('forest canopy colours stay cool below and warm above at every detail level',()=>{
+ for(const kind of ['birch','orchard','autumn'] as const)for(const detail of ['near','middle','far'] as const){
+  const {leaves}=createBroadleafTree(kind,1,detail),{position,color}=leaves.attributes,{min,max}=leaves.boundingBox!;
+  let low=0,high=0;
+  for(let i=0;i<position.count;i++){
+   const h=(position.getY(i)-min.y)/(max.y-min.y),r=color.getX(i),g=color.getY(i),b=color.getZ(i);
+   if(h<=.1){assert(b>g*2&&g>r&&r>0);low++;}
+   if(h>=.94){assert(r>g&&g>b&&b>0);high++;}
+  }
+  assert(low&&high);
+ }
+});
 test('bark and vein textures are small, opaque, mipmapped and shared across the forest',()=>{
  const leaves=treeLeafMaterial();assert.equal(leaves.map,createVeinedLeafSurface());assert(!leaves.transparent);assert.equal(leaves.userData.leafLightTransmission,.32);
  for(const birch of [true,false]){const wood=treeWoodMaterial(birch);assert.equal(wood.map,greatOakBark().map);const map=wood.map!;assert(map.image.width*map.image.height<=131072);assert(map.generateMipmaps);assert.equal(map.minFilter,LinearMipmapLinearFilter);assert(map.image.data.every((v:number,i:number)=>i%4!==3||v===255));}

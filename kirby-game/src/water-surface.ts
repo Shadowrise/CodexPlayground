@@ -63,7 +63,7 @@ export function createWaterSurface({flow=false,opacity=1}:{flow?:boolean;opacity
  material.userData.waterPhase=phase;
  material.onBeforeCompile=shader=>{
   shader.uniforms.waterPhase=phase;
-  shader.uniforms.waterDeep={value:new T.Color(flow?'#265862':'#173f49')};shader.uniforms.waterCrest={value:new T.Color(flow?'#477e87':'#2d6570')};
+  shader.uniforms.waterDeep={value:new T.Color('#176381')};shader.uniforms.waterCrest={value:new T.Color('#34bcc2')};
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float waterPhase;\nuniform vec3 waterDeep;\nuniform vec3 waterCrest;');
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
    // Two drifting reads of ONE tile break up a frozen sliding pattern. Colour,

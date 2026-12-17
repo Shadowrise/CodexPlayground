@@ -31,7 +31,7 @@ function grassSurface(){
 
 /** Three slender curved blades. Five triangles per blade keep the extra curve
  * cheap; their narrow silhouette also cuts fragment work compared with broad leaves. */
-export function createGrassGeometry(){
+export function createGrassGeometry(style:'plain'|'meadow'='plain'){
  const geometry=new T.BufferGeometry(),positions:number[]=[],indices:number[]=[],colors:number[]=[],uvs:number[]=[];
  for(let j=0;j<3;j++){
   const a=j*2.399,co=Math.cos(a),si=Math.sin(a),base=positions.length/3,h=.44+j*.065;
@@ -50,6 +50,15 @@ export function createGrassGeometry(){
  }
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ if(style==='meadow'){
+  // Use one height range for the whole tuft so neighbouring tips share a highlight.
+  geometry.computeBoundingBox();
+  const {min,max}=geometry.boundingBox!,{position,color}=geometry.attributes;
+  for(let i=0;i<position.count;i++){
+   const t=T.MathUtils.smoothstep((position.getY(i)-min.y)/(max.y-min.y),.1,.94),light=color.getX(i);
+   color.setXYZ(i,light*(.65+2*t),light*(1.12+1.43*t),light*(2.65-1.71*t));
+  }
+ }
  geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
  geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
 }

@@ -2,12 +2,14 @@ import {Color,LightProbe,ShaderChunk,type Material,type Scene} from 'three';
 import {CELESTIAL_MAX_HEIGHT,type Daylight} from './day-cycle';
 import type {StableCSM} from './stable-shadows';
 
-const sun=new Color('#fff0d9'),moon=new Color('#bdd1f1'),lowSun=new Color('#ffb783');
-const daySky=new Color('#bfd9f0'),nightSky=new Color('#8ea9d4'),duskSky=new Color('#ffc494');
-const dayGround=new Color('#61754c'),nightGround=new Color('#37465f');
+const sun=new Color('#ffe6bf'),moon=new Color('#bdd1f1'),lowSun=new Color('#ffb783');
+// Linear irradiance at the two poles of the probe. Cool skylight and a
+// lavender bounce keep shaded leaves and undersides distinct from the grass.
+const daySky=new Color(1.03,1.29,1.80),nightSky=new Color(.28,.36,.66),duskSky=new Color('#ffc494');
+const dayGround=new Color(.73,.59,.79),nightGround=new Color(.11,.075,.22);
 
 /** One celestial source, represented by the existing two shadow cascades.
- * The probe only approximates its weak diffuse reflection off sky and ground;
+ * The probe approximates its diffuse reflection off sky and ground;
  * it emits no light and needs no environment maps or render passes. */
 export class CelestialLighting{
  readonly reflected=new LightProbe();
@@ -43,18 +45,18 @@ export class CelestialLighting{
  update(time:Daylight){
   this.source=time.elevation>=0?'sun':'moon';
   const height=Math.abs(time.sunDirection[1])/CELESTIAL_MAX_HEIGHT;
-  const intensity=(this.source==='sun'?4.6:2.2)*(.72+.28*height)*time.shadowStrength;
+  const intensity=(this.source==='sun'?4.6*.87:2.2)*(.72+.28*height)*time.shadowStrength;
   for(const light of this.shadows.lights){
    light.color.copy(this.source==='sun'?sun:moon);
    if(this.source==='sun')light.color.lerp(lowSun,time.twilight);
    light.intensity=intensity;
   }
   this.shadows.lightDirection.fromArray(time.shadowDirection);
-  this.sky.copy(daySky).lerp(nightSky,time.night).lerp(duskSky,time.twilight*.65).multiplyScalar(.65+time.day*.35);
-  this.ground.copy(dayGround).lerp(nightGround,time.night).multiplyScalar(.24+time.day*.1);
-  // Scattered twilight fills only the brief direct-light fade at the horizon.
-  // Keep the shadow handoff and established daylight/moonlight unchanged.
-  const horizonReflection=1+2*(1-time.shadowStrength);
+  this.sky.copy(daySky).lerp(nightSky,time.night).lerp(duskSky,time.twilight*.65);
+  this.ground.copy(dayGround).lerp(nightGround,time.night);
+  // With the stronger probe, a small lift covers the handoff without a
+  // brightness peak followed by a dip as the sun clears the horizon.
+  const horizonReflection=1+.15*(1-time.shadowStrength);
   this.sky.multiplyScalar(horizonReflection);this.ground.multiplyScalar(horizonReflection);
   // Degree-one SH: irradiance varies smoothly from sky to ground by surface
   // normal. No per-frame captures, textures or extra shadow maps are needed.

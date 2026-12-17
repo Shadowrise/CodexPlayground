@@ -12,6 +12,7 @@ import {createShrubGeometry,createShrubMaterial} from './shrub-model';
 import {META_KNIGHT_PORTAL_APPROACH} from './meta-knight-arena-site';
 import {instancedLod,type InstanceLodPart} from './instanced-lod';
 import {createGrassGeometry,createGrassMaterial} from './grass-model';
+import {meadowSwatch} from './ground-texture';
 import {createReedGeometry,createWaterPlantMaterial} from './water-plants';
 import {MUSICAL_FLOWERS,MUSICAL_FLOWER_SITE,outsideMusicalFlowers,outsideMusicalFlowerClearing} from './musical-flower-site';
 import {outsideNumberGarden} from './number-garden-site';
@@ -85,7 +86,7 @@ export function createMeadowDecor(trees:readonly MeadowTree[],layout=new MeadowL
  let seed=73219;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const dummy=new T.Object3D(),color=new T.Color();
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
- const grassGeometry=createGrassGeometry(),grassMaterial=createGrassMaterial();
+ const grassGeometry=createGrassGeometry('meadow'),grassMaterial=createGrassMaterial();
  const grass=new T.InstancedMesh(grassGeometry,grassMaterial,48000);grass.name='Meadow grass';let blades=0;
  const prototypes=new Map<string,T.BufferGeometry>(),cells=new Map<string,T.BufferGeometry[]>();let plantTriangles=0,plantLimit=850000;
  const shrubs=new Map<Biome,InstanceLodPart[]>(),reeds=new Map<Biome,InstanceLodPart[]>(),windTime={value:0};root.userData.windTime=windTime;
@@ -104,7 +105,11 @@ export function createMeadowDecor(trees:readonly MeadowTree[],layout=new MeadowL
  const tuft=(x:number,z:number,scale:number)=>{
   if(blades>=48000||!outsideNumberGarden(x,z,.5)||!outsideMusicalFlowers(x,z,-.4)||nearTrunk(x,z,.2)||!layout.clearOfTrails(x,z,.35))return;
   dummy.position.set(x,0,z);dummy.rotation.set(0,random()*Math.PI*2,0);dummy.scale.setScalar(scale);dummy.updateMatrix();grass.setMatrixAt(blades,dummy.matrix);
-  color.set(PALETTES[biomeAt(x,z)].grass[Math.floor(random()*3)]);grass.setColorAt(blades++,color);
+  // Keep the placement RNG stream and sample at the stored float32 position.
+  color.set(PALETTES[biomeAt(x,z)].grass[Math.floor(random()*3)]);
+  const t=meadowSwatch(Math.fround(x),Math.fround(z));
+  color.setRGB(Math.fround(color.r)*(.4+t*1.7),Math.fround(color.g)*(1.22+t*.5),Math.fround(color.b)*(1.7-t*.85));
+  grass.setColorAt(blades++,color);
  };
  const plant=(kind:Kind,x:number,z:number,scale:number,variant=0,garden=false)=>{
   if(plantTriangles+triangleCost(kind,biomeAt(x,z),variant)>plantLimit)return;

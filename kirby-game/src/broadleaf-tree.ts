@@ -112,6 +112,16 @@ export function createBroadleafTree(kind:TreeKind,variation=0,detail:TreeDetail=
  }
  sphere.dispose();
  const result={wood:wood.geometry(),leaves:leaves.geometry(),fruit:fruit.geometry(),shadow:shadow.geometry(),branches,leavesAttached,fruitAttached,crown,crownScale};
+ // Each forest LOD spans a different height. Fit cool undersides and warm tips to
+ // its own bounds, preserving the instance tint and the treehouse oak's palette.
+ if(!oak){
+  const {min,max}=result.leaves.boundingBox!,{position,color}=result.leaves.attributes;
+  const channel=(v:number)=>Math.round(v*1024)/1024;
+  for(let i=0;i<position.count;i++){
+   const t=T.MathUtils.smoothstep((position.getY(i)-min.y)/(max.y-min.y),.1,.94);
+   color.setXYZ(i,channel(color.getX(i)*T.MathUtils.lerp(.65,2.05,t)),channel(color.getY(i)*T.MathUtils.lerp(1.12,1.64,t)),channel(color.getZ(i)*T.MathUtils.lerp(2.65,.94,t)));
+  }
+ }
  // Identical LOD distances and bounds switch the woody shoots and their leaves
  // together; a distant crown can never lose its supporting branches first.
  const bounds=new T.Box3();for(const g of [result.wood,result.leaves,result.fruit])if(g.attributes.position.count)bounds.union(g.boundingBox!);
